@@ -1,0 +1,28 @@
+# Android and Gradle
+**/.gradle/
+**/build/
+**/local.properties
+**/.idea/
+**/.cxx/
+**/.externalNativeBuild/
+*.iml
+*.apk
+*.aab
+
+# Secrets and credentials
+.env
+.env.*
+**/api_keys*.json
+**/*.secret
+**/*.jks
+**/*.keystore
+**/*.pem
+**/*.key
+**/secrets/
+
+# Operating system
+Thumbs.db
+.DS_Store
+**/.kotlin/
+**/.kotlin/
+**/.kotlin/

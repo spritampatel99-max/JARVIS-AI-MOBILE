@@ -87,7 +87,7 @@ The long-term vision is to build a capable Android AI assistant that combines vo
 
 ## 📄 License
 
-License information will be added before the first public release.
+Released under the [MIT License](LICENSE).
 
 ---
 

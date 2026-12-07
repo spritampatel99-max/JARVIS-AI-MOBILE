@@ -47,6 +47,24 @@ J.A.R.V.I.S. is being developed as a standalone Android application, with a focu
 - Gradle
     
 
+## Build & Run (Setup)
+
+### Option A â€” GitHub Actions (no Android Studio needed)
+
+1. Push to a branch whose name starts with `ci/` (for example `ci/android-build`), or on GitHub open **Actions â†’ Android build â†’ Run workflow**.
+2. Wait for the run to pass â€” it executes `:core:test`, builds `:app:assembleDebug` and runs Android lint.
+3. Open the finished run â†’ **Artifacts** â†’ download `jarvis-3-debug-apk`, unzip it and install `app-debug.apk` on your phone (allow "install unknown apps" for your file manager/browser).
+
+This produces a **debug** APK (signed with Android's public debug key) for your own device â€” it is not a Play Store release build. Full details: [`android/docs/BUILD_ON_GITHUB.md`](android/docs/BUILD_ON_GITHUB.md).
+
+### Option B â€” Android Studio (local build)
+
+1. Install [Android Studio](https://developer.android.com/studio) with the Android SDK.
+2. Open the **`android`** folder in this repo and let Gradle sync.
+3. **Build â†’ Build APK(s)**, or press **Run** with a device/emulator connected (Android 11+).
+4. Core module tests: from the `android/` directory run `./gradlew :core:test`.
+
+After installing, add your AI provider's API key in the app's settings â€” keys are stored encrypted via Android Keystore and are never committed to this repository.
 ## 🚧 Development Status
 
 J.A.R.V.I.S. is an active development project.

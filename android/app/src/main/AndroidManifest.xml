@@ -177,6 +177,11 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Phone-PC link: one connection to the desktop JARVIS agent (Tailscale/internet), started only from Prefs > Phone-PC link. -->
+        <service
+            android:name=".android.link.JarvisLinkService"
+            android:exported="false" />
+
         <!-- Fallback for importing a local file, or when Android refuses the job above. -->
         <service
             android:name=".android.models.ModelDownloadService"

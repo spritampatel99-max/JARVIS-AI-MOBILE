@@ -147,6 +147,18 @@ enum class AccessKey(
             "If Android greys the switch out, use \"Allow restricted settings\" on this app's page in Settings, as above.",
         "Settings > Notifications > Device and app notifications > JARVIS 3.0 > off.",
     ),
+    CALENDAR_READ(
+        "Calendar (read events)", AccessKind.RUNTIME, Manifest.permission.READ_CALENDAR, true,
+        "For \"what is on my calendar today?\" and listing events by date.",
+        "Event titles, times and locations for the days you ask about. Nothing is uploaded by the app except to an AI provider you configured, when you ask about your calendar in chat.",
+        "Settings > Apps > JARVIS 3.0 > Permissions > Calendar.",
+    ),
+    CALENDAR_WRITE(
+        "Calendar (add and delete events)", AccessKind.RUNTIME, Manifest.permission.WRITE_CALENDAR, true,
+        "For \"add an event tomorrow at 9 am\" and deleting an event after you confirm.",
+        "It creates and deletes events on the phone's primary visible calendar. Deleting always asks for your tap first.",
+        "Settings > Apps > JARVIS 3.0 > Permissions > Calendar.",
+    ),
 }
 
 /** Reads the real state from Android and builds the intents that ask for access. Nothing here is simulated. */
@@ -156,7 +168,8 @@ object AccessChecks {
         AccessKey.NOTIFICATIONS ->
             if (NotificationManagerCompat.from(context).areNotificationsEnabled()) AccessState.ALLOWED else AccessState.NOT_ALLOWED
 
-        AccessKey.MICROPHONE, AccessKey.CONTACTS, AccessKey.PHONE_CALLS, AccessKey.ANSWER_CALLS, AccessKey.BLUETOOTH ->
+        AccessKey.MICROPHONE, AccessKey.CONTACTS, AccessKey.PHONE_CALLS, AccessKey.ANSWER_CALLS, AccessKey.BLUETOOTH,
+        AccessKey.CALENDAR_READ, AccessKey.CALENDAR_WRITE ->
             if (granted(context, key.manifestPermission.orEmpty())) AccessState.ALLOWED else AccessState.NOT_ALLOWED
 
         AccessKey.BATTERY -> {

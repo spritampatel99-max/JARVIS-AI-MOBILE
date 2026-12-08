@@ -49,7 +49,8 @@ object BuiltinTools {
             ports.volume?.let { SetVolumeTool(it) },
             ports.email?.let { ComposeEmailTool(it) },
             ports.camera?.let { OpenCameraTool(it) },
-        ) + ports.messaging?.let { listOf(SendSmsTool(ports.contacts, it), SendWhatsAppTool(ports.contacts, it, ports.whatsappSender)) }.orEmpty()
+        ) + ports.messaging?.let { listOf(SendSmsTool(ports.contacts, it), SendWhatsAppTool(ports.contacts, it, ports.whatsappSender)) }.orEmpty() +
+            ports.calendar?.let { listOf(ListCalendarEventsTool(it, clock), AddCalendarEventTool(it, clock), DeleteCalendarEventTool(it)) }.orEmpty()
         val contacts = ports.contacts
         val calls = ports.calls
         if (contacts == null || calls == null) return base

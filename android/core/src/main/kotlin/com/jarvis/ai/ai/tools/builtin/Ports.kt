@@ -83,6 +83,8 @@ class DevicePorts(
     val timers: TimerLauncher? = null,
     val media: MediaKeys? = null,
     val volume: VolumePort? = null,
+    /** Calendar read/write. Without it the calendar tools are simply not offered. */
+    val calendar: CalendarPort? = null,
     val email: EmailPort? = null,
     val camera: CameraLauncher? = null,
     /** Lets a WhatsApp message be sent hands-free. Absent, or [WhatsAppSender.enabled] false, the person presses Send. */

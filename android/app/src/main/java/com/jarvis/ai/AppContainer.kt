@@ -306,6 +306,7 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
         timers = AndroidTimerLauncher(appContext, foreground),
         media = AndroidMediaKeys(appContext),
         volume = com.jarvis.ai.android.device.AndroidVolumePort(appContext),
+        calendar = com.jarvis.ai.android.device.AndroidCalendarPort(appContext),
         email = AndroidEmailPort(appContext, foreground),
         camera = AndroidCameraLauncher(appContext, foreground),
         settings = com.jarvis.ai.android.device.AndroidPhoneSettings(appContext, foreground),

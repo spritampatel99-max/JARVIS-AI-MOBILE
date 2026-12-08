@@ -55,6 +55,8 @@ object ScreenTools {
             add(ReadNotificationsTool(notifications))
             add(ClearNotificationsTool(notifications))
             add(ReadWhatsAppTool(notifications))
+            add(ReplyNotificationTool(notifications))
+            add(MarkNotificationsReadTool(notifications))
         }
     }
 }
@@ -296,6 +298,68 @@ class ClearNotificationsTool(private val notifications: NotificationPort) : Tool
                 Verification.CONFIRMED,
             )
             else -> ToolResult.Failure(ToolError.Failed("Android still lists all ${result.before} notifications. They may be ongoing ones that cannot be dismissed."))
+        }
+    }
+}
+
+class ReplyNotificationTool(private val notifications: NotificationPort) : Tool {
+    override val spec = ToolSpec(
+        name = "reply_notification",
+        description = "Reply to the newest notification from a sender or app (for example WhatsApp) with the given text, using that notification's own reply action.",
+        params = listOf(
+            ParamSpec("sender", ParamType.STRING, "Who sent it, for example a contact name or WhatsApp", maxLength = 80),
+            ParamSpec("text", ParamType.STRING, "The reply", maxLength = 1_000),
+        ),
+        risk = Risk.HIGH,
+        timeoutMs = 10_000L,
+        resultFormat = "HANDED_OFF: Android was asked to send the reply; delivery is not reported back.",
+    )
+
+    override fun describe(args: ToolArgs): String = "Reply \"${args.string("text").take(60)}\" to ${args.string("sender").take(40)}"
+
+    override suspend fun execute(args: ToolArgs): ToolResult {
+        if (!notifications.enabled) return ToolResult.Failure(ToolError.Unavailable(NOTIFICATIONS_OFF))
+        val sender = args.string("sender").trim()
+        val text = args.string("text").trim()
+        if (text.isEmpty()) return ToolResult.Failure(ToolError.InvalidArguments("Tell me what to reply."))
+        return when (val result = notifications.replyToLatest(sender, text)) {
+            NotificationReplyResult.Sent -> ToolResult.Success(
+                "Asked Android to send the reply to $sender. It does not report whether it was delivered.",
+                Verification.HANDED_OFF,
+            )
+            is NotificationReplyResult.NoMatching -> ToolResult.Failure(
+                ToolError.Failed("I cannot see a notification from \"${result.fragment.take(40)}\" right now."),
+            )
+            is NotificationReplyResult.NoReplyAction -> ToolResult.Failure(
+                ToolError.Unsupported("Notifications from ${result.app} have no reply action I can use. Open the app to reply."),
+            )
+            is NotificationReplyResult.Failed -> ToolResult.Failure(ToolError.Failed(result.reason))
+        }
+    }
+}
+
+class MarkNotificationsReadTool(private val notifications: NotificationPort) : Tool {
+    override val spec = ToolSpec(
+        name = "mark_notifications_read",
+        description = "Mark notifications from an app or sender as read, using each notification's own Mark as read action when it has one.",
+        params = listOf(
+            ParamSpec("app", ParamType.STRING, "Which app or sender, for example WhatsApp", maxLength = 80),
+        ),
+        risk = Risk.MEDIUM,
+        timeoutMs = 10_000L,
+        resultFormat = "HANDED_OFF: Android was asked to fire each Mark as read action; the apps do not report back.",
+    )
+
+    override fun describe(args: ToolArgs): String = "Mark ${args.string("app").take(40)} notifications as read"
+
+    override suspend fun execute(args: ToolArgs): ToolResult {
+        if (!notifications.enabled) return ToolResult.Failure(ToolError.Unavailable(NOTIFICATIONS_OFF))
+        return when (val result = notifications.markReadMatching(args.string("app").trim())) {
+            is NotificationMarkResult.Done -> ToolResult.Success(
+                "Asked Android to mark ${result.count} notification(s) as read.",
+                Verification.HANDED_OFF,
+            )
+            is NotificationMarkResult.Failed -> ToolResult.Failure(ToolError.Failed(result.reason))
         }
     }
 }

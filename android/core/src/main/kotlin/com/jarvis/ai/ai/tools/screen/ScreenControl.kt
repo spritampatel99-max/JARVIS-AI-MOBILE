@@ -521,6 +521,22 @@ data class NotificationInfo(
 
 data class ClearResult(val before: Int, val after: Int)
 
+sealed interface NotificationReplyResult {
+    data object Sent : NotificationReplyResult
+
+    data class NoMatching(val fragment: String) : NotificationReplyResult
+
+    data class NoReplyAction(val app: String) : NotificationReplyResult
+
+    data class Failed(val reason: String) : NotificationReplyResult
+}
+
+sealed interface NotificationMarkResult {
+    data class Done(val count: Int) : NotificationMarkResult
+
+    data class Failed(val reason: String) : NotificationMarkResult
+}
+
 /** Notifications that are showing now, read through Android's notification access. Nothing is stored. */
 interface NotificationPort {
     val enabled: Boolean
@@ -528,6 +544,21 @@ interface NotificationPort {
     suspend fun active(): List<NotificationInfo>
 
     suspend fun clearAll(): ClearResult?
+
+    /** Sends [text] as a reply to the newest notification matching [senderFragment]. */
+    suspend fun replyToLatest(senderFragment: String, text: String): NotificationReplyResult =
+        NotificationReplyResult.Failed("Replying to notifications is not supported here.")
+
+    /** Sends [text] as a reply to the newest matching notification from [packageName]. */
+    suspend fun replyToPackage(packageName: String, senderFragment: String, text: String): NotificationReplyResult =
+        NotificationReplyResult.Failed("Replying to notifications is not supported here.")
+
+    /** Marks matching notifications as read using their own "Mark as read" actions. */
+    suspend fun markReadMatching(fragment: String): NotificationMarkResult =
+        NotificationMarkResult.Failed("Marking notifications as read is not supported here.")
+
+    suspend fun markReadInPackages(packages: Set<String>): NotificationMarkResult =
+        NotificationMarkResult.Failed("Marking notifications as read is not supported here.")
 }
 
 /** Leaves out notifications from apps the guard protects (banking and payment apps, password managers, the person's own list), where one-time codes and balances would otherwise be read out. */
@@ -537,4 +568,38 @@ class GuardedNotifications(private val raw: NotificationPort, private val guard:
     override suspend fun active(): List<NotificationInfo> = raw.active().filter { guard.mayRead(it.packageName) }
 
     override suspend fun clearAll(): ClearResult? = raw.clearAll()
+
+    override suspend fun replyToLatest(senderFragment: String, text: String): NotificationReplyResult {
+        val candidate = raw.active().filter { guard.mayRead(it.packageName) }.firstOrNull { matches(it, senderFragment) }
+            ?: return NotificationReplyResult.NoMatching(senderFragment)
+        return raw.replyToPackage(candidate.packageName, senderFragment, text)
+    }
+
+    override suspend fun replyToPackage(packageName: String, senderFragment: String, text: String): NotificationReplyResult {
+        if (!guard.mayRead(packageName)) {
+            return NotificationReplyResult.Failed("$packageName is a protected app, so I will not reply to its notifications.")
+        }
+        return raw.replyToPackage(packageName, senderFragment, text)
+    }
+
+    override suspend fun markReadMatching(fragment: String): NotificationMarkResult {
+        val packages = raw.active().filter { guard.mayRead(it.packageName) }.filter { matches(it, fragment) }
+            .map { it.packageName }.distinct().toSet()
+        if (packages.isEmpty()) return NotificationMarkResult.Failed("I cannot see any notifications matching \"$fragment\".")
+        return raw.markReadInPackages(packages)
+    }
+
+    override suspend fun markReadInPackages(packages: Set<String>): NotificationMarkResult {
+        val allowed = packages.filter { guard.mayRead(it) }.toSet()
+        if (allowed.isEmpty()) return NotificationMarkResult.Failed("Those apps are protected, so I will not touch their notifications.")
+        return raw.markReadInPackages(allowed)
+    }
+
+    private fun matches(info: NotificationInfo, fragment: String): Boolean {
+        val f = fragment.trim().lowercase(Locale.ROOT)
+        if (f.isEmpty()) return false
+        return info.packageName.lowercase(Locale.ROOT).contains(f) ||
+            info.app.lowercase(Locale.ROOT).contains(f) ||
+            info.title.lowercase(Locale.ROOT).contains(f)
+    }
 }

@@ -238,10 +238,16 @@ class ScreenToolsTest {
         })
 
         assertEquals(
-            setOf("read_screen", "screen_scroll", "phone_navigate", "tap_on_screen", "type_text", "read_notifications", "clear_notifications", "read_whatsapp_unread"),
+            setOf(
+                "read_screen", "screen_scroll", "phone_navigate", "tap_on_screen", "type_text",
+                "read_notifications", "clear_notifications", "read_whatsapp_unread",
+                "reply_notification", "mark_notifications_read",
+            ),
             tools.map { it.spec.name }.toSet(),
         )
-        assertTrue(tools.all { it.spec.risk == Risk.MEDIUM })
+        // Sending a reply is the one screen tool that talks to another person, so it alone is HIGH.
+        assertTrue(tools.filter { it.spec.name != "reply_notification" }.all { it.spec.risk == Risk.MEDIUM })
+        assertEquals(Risk.HIGH, tools.first { it.spec.name == "reply_notification" }.spec.risk)
     }
 
     @Test

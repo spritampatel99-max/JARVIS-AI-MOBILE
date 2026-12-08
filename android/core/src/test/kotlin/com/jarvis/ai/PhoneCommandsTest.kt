@@ -17,6 +17,13 @@ import com.jarvis.ai.ai.tools.builtin.ConvertUnitsTool
 import com.jarvis.ai.ai.tools.builtin.CopyToClipboardTool
 import com.jarvis.ai.ai.tools.builtin.DaysUntilTool
 import com.jarvis.ai.ai.tools.builtin.ReadClipboardTool
+import com.jarvis.ai.ai.tools.builtin.AddCalendarEventTool
+import com.jarvis.ai.ai.tools.builtin.CalendarAddResult
+import com.jarvis.ai.ai.tools.builtin.CalendarEventHit
+import com.jarvis.ai.ai.tools.builtin.CalendarListResult
+import com.jarvis.ai.ai.tools.builtin.CalendarPort
+import com.jarvis.ai.ai.tools.builtin.DeleteCalendarEventTool
+import com.jarvis.ai.ai.tools.builtin.ListCalendarEventsTool
 import com.jarvis.ai.ai.tools.builtin.CountAppsTool
 import com.jarvis.ai.ai.tools.builtin.DismissAlarmTool
 import com.jarvis.ai.ai.tools.builtin.InstalledApp
@@ -37,6 +44,15 @@ import com.jarvis.ai.ai.tools.builtin.UrlOpener
 import com.jarvis.ai.ai.tools.builtin.VolumePort
 import com.jarvis.ai.ai.tools.builtin.VolumeSetResult
 import com.jarvis.ai.ai.tools.builtin.VolumeStream
+import com.jarvis.ai.ai.tools.screen.ClearResult
+import com.jarvis.ai.ai.tools.screen.GuardedNotifications
+import com.jarvis.ai.ai.tools.screen.MarkNotificationsReadTool
+import com.jarvis.ai.ai.tools.screen.NotificationInfo
+import com.jarvis.ai.ai.tools.screen.NotificationMarkResult
+import com.jarvis.ai.ai.tools.screen.NotificationPort
+import com.jarvis.ai.ai.tools.screen.NotificationReplyResult
+import com.jarvis.ai.ai.tools.screen.ReplyNotificationTool
+import com.jarvis.ai.ai.tools.screen.ScreenGuard
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -198,6 +214,67 @@ class PhoneCommandsTest {
     }
 
     @Test
+    fun calendarPhrasesRunTheCalendarTools() {
+        assertEquals("list_calendar_events", tool("what is on my calendar today"))
+        assertEquals(java.time.LocalDate.now().toString(), arg("what is on my calendar today", "date"))
+        assertEquals("list_calendar_events", tool("what is on my calendar tomorrow"))
+        assertEquals(java.time.LocalDate.now().plusDays(1).toString(), arg("what is on my calendar tomorrow", "date"))
+        assertEquals("add_calendar_event", tool("add an event dentist appointment tomorrow at 9 am"))
+        assertEquals("dentist appointment", arg("add an event dentist appointment tomorrow at 9 am", "title"))
+        assertEquals("9", arg("add an event dentist appointment tomorrow at 9 am", "hour"))
+        assertEquals("add_calendar_event", tool("add an event gym at 7 pm"))
+        assertEquals("19", arg("add an event gym at 7 pm", "hour"))
+        assertNull(tool("add an event"))
+    }
+
+    @Test
+    fun calendarToolsListAddAndDelete() = runTest {
+        val clock = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("UTC"))
+        val cal = FakeCalendar()
+        val empty = assertIs<ToolResult.Success>(ListCalendarEventsTool(cal, clock).execute(args()))
+        assertTrue(empty.message.contains("No events on"), empty.message)
+        val added = assertIs<ToolResult.Success>(AddCalendarEventTool(cal, clock).execute(args("title" to "Dentist", "date" to "2026-12-09", "hour" to 9, "minute" to 30)))
+        assertEquals("42", added.data["id"])
+        val listed = assertIs<ToolResult.Success>(ListCalendarEventsTool(cal, clock).execute(args("date" to "2026-12-09")))
+        assertTrue(listed.message.contains("09:30"), listed.message)
+        assertTrue(listed.message.contains("Dentist"), listed.message)
+        val wrong = assertIs<ToolResult.Failure>(DeleteCalendarEventTool(cal).execute(args("id" to 42, "title" to "Haircut")))
+        assertTrue(wrong.error.message.contains("List the events first"), wrong.error.message)
+        val deleted = assertIs<ToolResult.Success>(DeleteCalendarEventTool(cal).execute(args("id" to 42, "title" to "Dentist")))
+        assertTrue(deleted.message.contains("Dentist"), deleted.message)
+        assertIs<ToolResult.Failure>(AddCalendarEventTool(cal, clock).execute(args("title" to "Old", "date" to "2026-12-08", "hour" to 3)))
+    }
+
+    @Test
+    fun replyAndMarkReadPhrasesRunTheirTools() {
+        assertEquals("reply_notification", tool("reply to whatsapp saying hello there"))
+        assertEquals("whatsapp", arg("reply to whatsapp saying hello there", "sender"))
+        assertEquals("hello there", arg("reply to whatsapp saying hello there", "text"))
+        assertEquals("mark_notifications_read", tool("mark whatsapp notifications as read"))
+        assertEquals("whatsapp", arg("mark whatsapp notifications as read", "app"))
+        assertNull(tool("reply to mom"))
+    }
+
+    @Test
+    fun replyToolSendsAndGuardBlocksBanking() = runTest {
+        val raw = FakeNotifications(
+            listOf(
+                NotificationInfo(app = "WhatsApp", title = "Mom", text = "hi", packageName = "com.whatsapp"),
+                NotificationInfo(app = "PhonePe", title = "Bank alert", text = "sent", packageName = "com.phonepe.app"),
+            ),
+        )
+        val guarded = GuardedNotifications(raw, ScreenGuard("com.jarvis.ai"))
+        val ok = assertIs<ToolResult.Success>(ReplyNotificationTool(guarded).execute(args("sender" to "whatsapp", "text" to "on my way")))
+        assertTrue(ok.message.contains("send the reply to whatsapp"), ok.message)
+        assertEquals("com.whatsapp", raw.repliedTo)
+        val blocked = assertIs<ToolResult.Failure>(ReplyNotificationTool(guarded).execute(args("sender" to "phonepe", "text" to "hi")))
+        assertTrue(blocked.error.message.contains("cannot see a notification"), blocked.error.message)
+        val marked = assertIs<ToolResult.Success>(MarkNotificationsReadTool(guarded).execute(args("app" to "whatsapp")))
+        assertTrue(marked.message.contains("1 notification"), marked.message)
+        assertEquals(setOf("com.whatsapp"), raw.marked)
+    }
+
+    @Test
     fun readClipboardToolReportsAndRefuses() = runTest {
         val settings = FakeSettings().apply { clipboard = "hello jarvis" }
         val ok = assertIs<ToolResult.Success>(ReadClipboardTool(settings).execute(args()))
@@ -341,6 +418,36 @@ class PhoneCommandsTest {
     }
 
     // ---- tools -----------------------------------------------------------------------------------------------------------
+
+    private class FakeCalendar : CalendarPort {
+        var events = mutableListOf<CalendarEventHit>()
+        var nextId = 42L
+        override fun listEvents(fromMs: Long, toMs: Long): CalendarListResult =
+            CalendarListResult.Ok(events.filter { it.startMs in fromMs until toMs }.sortedBy { it.startMs })
+        override fun addEvent(title: String, startMs: Long, endMs: Long, description: String?, location: String?, zoneId: String): CalendarAddResult {
+            val id = nextId++
+            events += CalendarEventHit(id, title, startMs, endMs, location, allDay = false)
+            return CalendarAddResult.Added(id)
+        }
+        override fun eventTitle(id: Long): String? = events.firstOrNull { it.id == id }?.title
+        override fun deleteEvent(id: Long): Boolean = events.removeAll { it.id == id }
+    }
+
+    private class FakeNotifications(var items: List<NotificationInfo>) : NotificationPort {
+        override val enabled: Boolean get() = true
+        var repliedTo: String? = null
+        var marked: Set<String>? = null
+        override suspend fun active(): List<NotificationInfo> = items
+        override suspend fun clearAll(): ClearResult? = ClearResult(items.size, items.size)
+        override suspend fun replyToPackage(packageName: String, senderFragment: String, text: String): NotificationReplyResult {
+            repliedTo = packageName
+            return NotificationReplyResult.Sent
+        }
+        override suspend fun markReadInPackages(packages: Set<String>): NotificationMarkResult {
+            marked = packages
+            return NotificationMarkResult.Done(packages.size)
+        }
+    }
 
     private class FakeSettings : PhoneSettingsPort {
         var brightness: Int? = 50

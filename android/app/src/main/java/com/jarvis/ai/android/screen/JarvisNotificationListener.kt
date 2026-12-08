@@ -3,11 +3,17 @@ package com.jarvis.ai.android.screen
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.os.BundleCompat
 import com.jarvis.ai.JarvisApplication
 import com.jarvis.ai.ai.tools.screen.NotificationInfo
+import com.jarvis.ai.ai.tools.screen.NotificationMarkResult
+import com.jarvis.ai.ai.tools.screen.NotificationReplyResult
 import com.jarvis.ai.android.voice.BluetoothAudio
 import com.jarvis.ai.voice.BluetoothRules
 import com.jarvis.ai.voice.PostedNotification
@@ -131,6 +137,56 @@ class JarvisNotificationListener : NotificationListenerService() {
     /** Asks Android to dismiss every notification that can be dismissed. */
     fun clearAllNow() {
         cancelAllNotifications()
+    }
+
+    /** Sends [text] as a reply to the newest notification in [packageName] matching [senderFragment] (or the newest there). */
+    fun replyToPackage(packageName: String, senderFragment: String, text: String): NotificationReplyResult {
+        val all = try {
+            activeNotifications
+        } catch (e: SecurityException) {
+            null
+        } ?: return NotificationReplyResult.Failed("Android did not list the notifications.")
+        val inPackage = all.filter { readable(it) && it.packageName == packageName }.sortedByDescending { it.postTime }
+        if (inPackage.isEmpty()) return NotificationReplyResult.NoMatching(senderFragment)
+        val frag = senderFragment.trim().lowercase()
+        fun titleOf(sbn: StatusBarNotification): String =
+            sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val target = inPackage.firstOrNull { frag.isEmpty() || titleOf(it).lowercase().contains(frag) } ?: inPackage.first()
+        val action = target.notification.actions?.firstOrNull { act -> act.remoteInputs?.any { it.allowFreeFormInput } == true }
+            ?: return NotificationReplyResult.NoReplyAction(labelOf(packageName))
+        val input = action.remoteInputs.first { it.allowFreeFormInput }
+        val intent = Intent()
+        RemoteInput.addResultsToIntent(arrayOf(input), intent, Bundle().apply { putCharSequence(input.resultKey, text) })
+        return try {
+            action.actionIntent.send(this, 0, intent)
+            NotificationReplyResult.Sent
+        } catch (e: PendingIntent.CanceledException) {
+            NotificationReplyResult.Failed("Android would not send the reply (${e.javaClass.simpleName}).")
+        } catch (e: RuntimeException) {
+            NotificationReplyResult.Failed("Android would not send the reply (${e.javaClass.simpleName}).")
+        }
+    }
+
+    /** Fires each matching notification's own "Mark as read" action. Returns how many were fired. */
+    fun markReadInPackages(packages: Set<String>): NotificationMarkResult {
+        val all = try {
+            activeNotifications
+        } catch (e: SecurityException) {
+            null
+        } ?: return NotificationMarkResult.Failed("Android did not list the notifications.")
+        var fired = 0
+        for (sbn in all.filter { readable(it) && it.packageName in packages }) {
+            val action = sbn.notification.actions?.firstOrNull { act ->
+                act.title?.toString()?.contains("mark as read", ignoreCase = true) == true
+            } ?: continue
+            try {
+                action.actionIntent.send(this, 0, null)
+                fired++
+            } catch (e: Exception) {
+                // One refusal does not stop the others; the count says what actually fired.
+            }
+        }
+        return NotificationMarkResult.Done(fired)
     }
 
     private fun readable(sbn: StatusBarNotification): Boolean {

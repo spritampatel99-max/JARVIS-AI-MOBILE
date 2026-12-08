@@ -1,6 +1,7 @@
 package com.jarvis.ai.ai.intent
 
 import com.jarvis.ai.ai.planner.PlanStep
+import com.jarvis.ai.ai.tools.AlarmTime
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -78,7 +79,7 @@ object NativeCommands {
     private fun onPhone(text: String, clock: Clock): One? =
         calculator(text) ?: convertUnits(text) ?: randomPick(text) ?: brightness(text) ?: soundMode(text) ?: settingsPage(text)
             ?: dismissAlarm(text) ?: paymentMode(text) ?: routines(text) ?: maps(text) ?: countApps(text) ?: accessCheck(text) ?: clipboard(text)
-            ?: readClipboard(text) ?: productivity(text, clock)
+            ?: readClipboard(text) ?: calendar(text, clock) ?: productivity(text, clock)
 
     private val CALC_VERB = Regex("""^(?:calculate|compute|work out|solve|what(?:'s| is)|whats|how much is) (.{1,150})$""", RegexOption.IGNORE_CASE)
 
@@ -515,6 +516,67 @@ object NativeCommands {
             null
         }
 
+    // ---- calendar: list today/tomorrow, add an event today/tomorrow/at a clock time -------------------------
+
+    private val CAL_LIST_TODAY = listOf(
+        Regex("""^(?:what(?:'s| is) on my calendar(?: today)?|show (?:my )?calendar(?: today)?|calendar today|what do i have (?:today|scheduled today))$""", RegexOption.IGNORE_CASE),
+    )
+    private val CAL_LIST_TOMORROW = listOf(
+        Regex("""^(?:what(?:'s| is) on my calendar tomorrow|show (?:my )?calendar tomorrow|calendar tomorrow|what do i have tomorrow)$""", RegexOption.IGNORE_CASE),
+    )
+    private val CAL_ADD_DAY_AT = Regex("""^add (?:a |an )?event (.+?) (today|tomorrow) at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?$""", RegexOption.IGNORE_CASE)
+    private val CAL_ADD_AT = Regex("""^add (?:a |an )?event (.+?) at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?$""", RegexOption.IGNORE_CASE)
+
+    private fun calendar(text: String, clock: Clock): One? {
+        if (CAL_LIST_TOMORROW.any { it.matches(text) }) {
+            return One.Step(
+                "list_calendar_events",
+                "Read tomorrow's calendar",
+                buildJsonObject { put("date", LocalDate.now(clock).plusDays(1).toString()) },
+            )
+        }
+        if (CAL_LIST_TODAY.any { it.matches(text) }) {
+            return One.Step(
+                "list_calendar_events",
+                "Read today's calendar",
+                buildJsonObject { put("date", LocalDate.now(clock).toString()) },
+            )
+        }
+        CAL_ADD_DAY_AT.matchEntire(text)?.let { m ->
+            val hour = hour24(m.groupValues[3], m.groupValues[5].takeIf { it.isNotEmpty() }) ?: return null
+            val minute = m.groupValues[4].toIntOrNull() ?: 0
+            if (minute !in 0..59) return null
+            val date = if (m.groupValues[2].equals("tomorrow", ignoreCase = true)) {
+                LocalDate.now(clock).plusDays(1)
+            } else {
+                LocalDate.now(clock)
+            }
+            return calendarAddStep(m.groupValues[1].trim(), date, hour, minute)
+        }
+        CAL_ADD_AT.matchEntire(text)?.let { m ->
+            val hour = hour24(m.groupValues[2], m.groupValues[4].takeIf { it.isNotEmpty() }) ?: return null
+            val minute = m.groupValues[3].toIntOrNull() ?: 0
+            if (minute !in 0..59) return null
+            val target = AlarmTime.nextOccurrence(hour, minute, ZonedDateTime.now(clock))
+            return calendarAddStep(m.groupValues[1].trim(), target.toLocalDate(), target.hour, target.minute)
+        }
+        return null
+    }
+
+    private fun calendarAddStep(title: String, date: LocalDate, hour: Int, minute: Int): One? {
+        if (title.isEmpty()) return null
+        return One.Step(
+            "add_calendar_event",
+            "Add the event \"$title\"",
+            buildJsonObject {
+                put("title", title)
+                put("date", date.toString())
+                put("hour", hour)
+                put("minute", minute)
+            },
+        )
+    }
+
     private fun weather(text: String): One? {
         val tomorrow = Regex("""\btomorrow\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
         val named = (WEATHER_IN.matchEntire(text) ?: CITY_WEATHER.matchEntire(text))?.groupValues?.get(1)?.trim()
@@ -839,6 +901,33 @@ object NativeCommands {
     private val TAP = Regex("""^(?:tap|click|touch|press)(?: on)?(?: the)? (.{1,40}?)(?: (?:button|tab|icon|option))?$""", RegexOption.IGNORE_CASE)
     private val TYPE = Regex("""^type (?:in |out )?(.{1,300})$""", RegexOption.IGNORE_CASE)
     /** The words are the person's own, so this is matched on the front-cleaned text and keeps their punctuation and ending. */
+    private val REPLY_NOTIF = Regex("""^reply to (.+?) saying (.+)$""", RegexOption.IGNORE_CASE)
+    private val MARK_READ = listOf(
+        Regex("""^mark (?:all |the |my )?(.+?) notifications? as read$""", RegexOption.IGNORE_CASE),
+        Regex("""^mark (.+?) as read$""", RegexOption.IGNORE_CASE),
+    )
+
+    private fun replyNotification(text: String): One? {
+        val m = REPLY_NOTIF.matchEntire(text) ?: return null
+        val sender = m.groupValues[1].trim()
+        val body = m.groupValues[2].trim()
+        if (sender.isEmpty() || body.isEmpty()) return null
+        return One.Step(
+            "reply_notification",
+            "Reply to $sender",
+            buildJsonObject { put("sender", sender); put("text", body) },
+        )
+    }
+
+    private fun markNotificationsRead(text: String): One? {
+        val fragment = MARK_READ.firstNotNullOfOrNull { it.matchEntire(text)?.groupValues?.get(1) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return One.Step(
+            "mark_notifications_read",
+            "Mark notifications as read",
+            buildJsonObject { put("app", fragment) },
+        )
+    }
+
     private fun typeText(text: String): One? {
         val words = TYPE.matchEntire(text)?.groupValues?.get(1)?.trim()?.trim('"', '“', '”')?.trim().orEmpty()
         return if (words.isEmpty()) null else One.Step("type_text", "Type the words", buildJsonObject { put("text", words) })
@@ -865,6 +954,8 @@ object NativeCommands {
         if (READ_SCREEN_PATTERNS.any { it.matches(text) }) return One.Step("read_screen", "Read the text on the screen", JsonObject(emptyMap()))
         if (READ_NOTIFICATION_PATTERNS.any { it.matches(text) }) return One.Step("read_notifications", "Read the current notifications", JsonObject(emptyMap()))
         if (CLEAR_NOTIFICATIONS.matches(text)) return One.Step("clear_notifications", "Dismiss all notifications", JsonObject(emptyMap()))
+        replyNotification(text)?.let { return it }
+        markNotificationsRead(text)?.let { return it }
         TAP.matchEntire(text)?.let { m ->
             val label = m.groupValues[1].trim().trim('"', '“', '”', '.', ',').trim()
             if (label.isNotEmpty()) return One.Step("tap_on_screen", "Tap $label", buildJsonObject { put("label", label) })

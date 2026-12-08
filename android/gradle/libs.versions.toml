@@ -5,7 +5,7 @@
 # bump it here - nothing else in the build hard-codes versions.
 agp = "8.9.1"
 kotlin = "2.1.20"
-coroutines = "1.10.1"
+coroutines = "1.11.0"
 serializationJson = "1.8.0"
 okhttp = "4.12.0"
 junitPlatform = "1.11.4"

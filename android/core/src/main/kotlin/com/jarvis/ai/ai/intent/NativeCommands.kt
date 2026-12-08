@@ -294,8 +294,16 @@ object NativeCommands {
         RegexOption.IGNORE_CASE,
     )
 
+    private val EXECUTE_ROUTINE = Regex("""^(?:execute|run the steps of|do the steps of) (?:my |the )?(.+?) routine$""", RegexOption.IGNORE_CASE)
+
     private fun routines(text: String): One? {
         if (ROUTINE_LIST.matches(text)) return One.Step("list_routines", "List your routines", JsonObject(emptyMap()))
+        EXECUTE_ROUTINE.matchEntire(text)?.let { m ->
+            val execName = m.groupValues[1].trim()
+            if (com.jarvis.ai.routines.RoutineText.key(execName).isNotEmpty()) {
+                return One.Step("run_routine", "Run the \"$execName\" routine's steps", buildJsonObject { put("name", execName) })
+            }
+        }
         for (p in ROUTINE_READ) {
             val name = p.matchEntire(text)?.groupValues?.get(1)?.trim() ?: continue
             if (com.jarvis.ai.routines.RoutineText.key(name).isEmpty()) continue // "do the routine": no actual name

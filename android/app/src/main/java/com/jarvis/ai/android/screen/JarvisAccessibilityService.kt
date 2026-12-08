@@ -36,6 +36,10 @@ class JarvisAccessibilityService : AccessibilityService() {
         // of a payment app (the card asks which app is in front by package name; no text is read).
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         (application as? JarvisApplication)?.container?.overlayShield?.recheck()
+        val pkg = event.packageName?.toString()
+        if (!pkg.isNullOrBlank()) {
+            (application as? JarvisApplication)?.container?.onAutomationAppOpened(pkg)
+        }
     }
 
     override fun onInterrupt() = Unit

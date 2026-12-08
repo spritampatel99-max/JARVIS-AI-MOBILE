@@ -133,6 +133,11 @@ class AutomationTest {
         assertEquals("Every 1 hour", AutoTrigger.Every(60).describe())
         assertEquals("Every 20 minutes", AutoTrigger.Every(20).describe())
         assertEquals("Mon, Fri at 09:00", AutoTrigger.Weekly(setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY), 9, 0).describe())
+        assertEquals("When Whatsapp opens", AutoTrigger.AppOpened("com.whatsapp").describe())
+        assertEquals("When a notification arrives from Whatsapp", AutoTrigger.NotificationReceived("com.whatsapp").describe())
+        assertEquals("When charging starts", AutoTrigger.ChargingChanged(true).describe())
+        assertEquals("When charging stops", AutoTrigger.ChargingChanged(false).describe())
+        assertEquals("When the battery drops below 20%", AutoTrigger.BatteryBelow(20).describe())
     }
 
     // ---- rules ----
@@ -151,6 +156,18 @@ class AutomationTest {
         assertTrue(problems(trigger = AutoTrigger.Every(14)).isNotEmpty())
         assertTrue(problems(trigger = AutoTrigger.Every(15)).isEmpty())
         assertTrue(problems(trigger = AutoTrigger.Every(24 * 60 + 1)).isNotEmpty())
+    }
+
+    @Test fun `event triggers validate their fields`() {
+        assertTrue(problems(trigger = AutoTrigger.AppOpened("whatsapp")).isNotEmpty())
+        assertTrue(problems(trigger = AutoTrigger.AppOpened("com.whatsapp")).isEmpty())
+        assertTrue(problems(trigger = AutoTrigger.NotificationReceived("")).isNotEmpty())
+        assertTrue(problems(trigger = AutoTrigger.NotificationReceived("com.whatsapp")).isEmpty())
+        assertTrue(problems(trigger = AutoTrigger.ChargingChanged(true)).isEmpty())
+        assertTrue(problems(trigger = AutoTrigger.ChargingChanged(false)).isEmpty())
+        assertTrue(problems(trigger = AutoTrigger.BatteryBelow(0)).isNotEmpty())
+        assertTrue(problems(trigger = AutoTrigger.BatteryBelow(101)).isNotEmpty())
+        assertTrue(problems(trigger = AutoTrigger.BatteryBelow(20)).isEmpty())
     }
 
     @Test fun `weekly needs a day and time must be valid`() {
@@ -219,6 +236,25 @@ class AutomationTest {
         saved(create("two", AutoTrigger.Every(90)))
         val again = AutomationStore(disk, time).automations.value
         assertEquals(listOf(AutoTrigger.Daily(7, 5), AutoTrigger.Every(90)), again.map { it.trigger })
+    }
+
+    @Test fun `event triggers round trip and have no scheduled next run`() {
+        saved(create("app opened", AutoTrigger.AppOpened("com.whatsapp")))
+        saved(create("notification", AutoTrigger.NotificationReceived("com.whatsapp")))
+        saved(create("charging", AutoTrigger.ChargingChanged(true)))
+        saved(create("battery", AutoTrigger.BatteryBelow(20)))
+        val again = AutomationStore(disk, time).automations.value
+        assertEquals(
+            listOf(
+                AutoTrigger.AppOpened("com.whatsapp"),
+                AutoTrigger.NotificationReceived("com.whatsapp"),
+                AutoTrigger.ChargingChanged(true),
+                AutoTrigger.BatteryBelow(20),
+            ),
+            again.map { it.trigger },
+        )
+        assertTrue(again.all { it.nextRunMs == null })
+        assertNull(store.nextWakeMs())
     }
 
     @Test fun `a damaged file reads as no automations`() {
@@ -400,5 +436,55 @@ class AutomationTest {
         store.setEnabled(a.id, false, zone)
         time.now += 10 * 24 * 3600_000L
         assertTrue(runner().runDue().isEmpty())
+    }
+
+    @Test fun `an app opened automation runs when the app enters the front and not again inside it`() = runTest {
+        saved(createWith(AutoTrigger.AppOpened("com.whatsapp"), note("whatsapp opened")))
+        val r = runner()
+        assertTrue(r.onAppOpened("com.other").isEmpty())
+        assertTrue(r.onAppOpened("com.whatsapp").single().ok)
+        assertTrue(r.onAppOpened("com.whatsapp").isEmpty(), "another window in the same app is not a new opening")
+        time.now += AutomationRunner.EVENT_COOLDOWN_MS + 1
+        assertTrue(r.onAppOpened("com.other").isEmpty())
+        assertTrue(r.onAppOpened("com.whatsapp").single().ok)
+        assertEquals(listOf("whatsapp opened", "whatsapp opened"), planner.state.value.notes.map { it.text })
+    }
+
+    @Test fun `a notification automation matches by package and is cooled down`() = runTest {
+        saved(createWith(AutoTrigger.NotificationReceived("com.whatsapp"), note("notification arrived")))
+        val r = runner()
+        assertTrue(r.onNotificationPosted("com.other").isEmpty())
+        assertTrue(r.onNotificationPosted("com.whatsapp").single().ok)
+        assertTrue(r.onNotificationPosted("com.whatsapp").isEmpty(), "notification updates re-post often")
+        time.now += AutomationRunner.EVENT_COOLDOWN_MS + 1
+        assertTrue(r.onNotificationPosted("com.whatsapp").single().ok)
+        assertEquals(2, planner.state.value.notes.size)
+    }
+
+    @Test fun `charging automations are edge triggered for start and stop`() = runTest {
+        saved(createWith(AutoTrigger.ChargingChanged(true), note("charging started")))
+        saved(createWith(AutoTrigger.ChargingChanged(false), note("charging stopped")))
+        val r = runner()
+        assertTrue(r.onChargingChanged(true).isEmpty(), "the first reading only seeds the state (sticky broadcast at process start)")
+        assertTrue(planner.state.value.notes.isEmpty())
+        assertTrue(r.onChargingChanged(false).single().ok)
+        assertEquals(listOf("charging stopped"), planner.state.value.notes.map { it.text })
+        assertTrue(r.onChargingChanged(false).isEmpty())
+        assertTrue(r.onChargingChanged(true).single().ok)
+        assertTrue(r.onChargingChanged(true).isEmpty())
+        assertEquals(listOf("charging stopped", "charging started"), planner.state.value.notes.map { it.text })
+    }
+
+    @Test fun `a battery automation runs once when the level crosses below the threshold`() = runTest {
+        saved(createWith(AutoTrigger.BatteryBelow(20), note("battery low")))
+        val r = runner()
+        assertTrue(r.onBatteryLevel(10).isEmpty(), "the first reading only seeds the level (sticky broadcast at process start)")
+        assertTrue(r.onBatteryLevel(25).isEmpty())
+        assertTrue(r.onBatteryLevel(19).single().ok)
+        assertTrue(r.onBatteryLevel(18).isEmpty())
+        time.now += AutomationRunner.EVENT_COOLDOWN_MS + 1
+        assertTrue(r.onBatteryLevel(30).isEmpty())
+        assertTrue(r.onBatteryLevel(10).single().ok)
+        assertEquals(listOf("battery low", "battery low"), planner.state.value.notes.map { it.text })
     }
 }

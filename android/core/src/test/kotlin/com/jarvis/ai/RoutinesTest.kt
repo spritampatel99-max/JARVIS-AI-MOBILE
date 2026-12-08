@@ -20,6 +20,7 @@ import com.jarvis.ai.productivity.WakeScheduler
 import com.jarvis.ai.routines.Routine
 import com.jarvis.ai.routines.RoutineMatch
 import com.jarvis.ai.routines.RoutineReminders
+import com.jarvis.ai.routines.RoutineRunner
 import com.jarvis.ai.routines.RoutineSave
 import com.jarvis.ai.routines.RoutineStore
 import com.jarvis.ai.routines.RoutineText
@@ -77,7 +78,13 @@ class RoutinesTest {
     private val reminders = RoutineReminders(automations, { registry }, { zone })
     private val planner = ProductivityStore(Disk(), time)
     private val registry: ToolRegistry by lazy {
-        ToolRegistry(RoutineTools.create(store, reminders, notify) + ProductivityTools.create(planner, NoWake, notify, Clock.fixed(start, zone)))
+        ToolRegistry(
+            RoutineTools.create(store, reminders, notify, runnerProvider = { routineRunner }) +
+                ProductivityTools.create(planner, NoWake, notify, Clock.fixed(start, zone)),
+        )
+    }
+    private val routineRunner: RoutineRunner by lazy {
+        RoutineRunner(registry, FakePermissions(), InMemoryAuditLog(), time, Clock.fixed(start, zone))
     }
 
     private suspend fun run(tool: String, vararg args: Pair<String, Any>): ToolResult = registry.get(tool)!!.execute(ToolArgs(mapOf(*args)))
@@ -319,6 +326,46 @@ class RoutinesTest {
         assertIs<ToolResult.Failure>(run(RoutineTools.DELETE, "name" to "nothing"))
     }
 
+    @Test fun `the run-steps switch is saved and survives replacing the routine`() {
+        val r = saved("Morning", "add a note from routine")
+        assertFalse(r.executeSteps)
+        assertTrue(store.setExecuteSteps(r.id, true))
+        assertTrue(RoutineStore(disk, time).routines.value.single().executeSteps)
+        val replaced = (store.save("Morning", listOf("add a note again"), null, null) as RoutineSave.Saved).routine
+        assertTrue(replaced.executeSteps, "editing the steps must not quietly switch execution off (or on)")
+        assertFalse(store.setExecuteSteps("nope", true))
+    }
+
+    @Test fun `running a routine whose switch is off refuses and runs nothing`() = runTest {
+        saved("Morning", "add a note from routine")
+        val r = assertIs<ToolResult.Failure>(run(RoutineTools.RUN, "name" to "morning"))
+        assertIs<ToolError.Unsupported>(r.error)
+        assertTrue(r.error.message.contains("Turn on \"Run the steps\""), r.error.message)
+        assertTrue(planner.state.value.notes.isEmpty())
+    }
+
+    @Test fun `running a switched-on routine does its command steps and reports the rest honestly`() = runTest {
+        val r0 = saved("Morning", "add a note from routine", "call mom", "dance a jig")
+        store.setExecuteSteps(r0.id, true)
+        val r = success(run(RoutineTools.RUN, "name" to "morning"))
+        assertEquals(Verification.HANDED_OFF, r.verification, "not every step ran, so nothing is claimed as confirmed")
+        assertTrue(r.message.startsWith("Morning routine: 1 of 3 steps done."), r.message)
+        assertTrue(r.message.contains("1. add a note from routine — done"), r.message)
+        assertTrue(r.message.contains("2. call mom — did not run:"), r.message)
+        assertTrue(r.message.contains("3. \"dance a jig\" — not a command I can run"), r.message)
+        assertEquals(listOf("from routine"), planner.state.value.notes.map { it.text })
+        assertTrue(r.answer && r.private)
+    }
+
+    @Test fun `a switched-on routine with only command steps reports confirmed`() = runTest {
+        val r0 = saved("Morning", "add a note one", "add a note two")
+        store.setExecuteSteps(r0.id, true)
+        val r = success(run(RoutineTools.RUN, "name" to "morning"))
+        assertEquals(Verification.CONFIRMED, r.verification, r.message)
+        assertTrue(r.message.startsWith("Morning routine: 2 of 2 steps done."), r.message)
+        assertEquals(listOf("one", "two"), planner.state.value.notes.map { it.text })
+    }
+
     // ---- the reminder runs unattended -------------------------------------------------------------------------------------
 
     @Test fun `the reminder shows the routine as it is now, not as it was when the reminder was made`() = runTest {
@@ -356,7 +403,7 @@ class RoutinesTest {
     @Test fun `only the harmless routine tool can be automated`() {
         fun problems(tool: String) = AutomationRules.validate("Check", AutoTrigger.Daily(7, 0), listOf(AutoAction(tool, buildJsonObject { put("name", "Morning") })), registry)
         assertTrue(problems(RoutineTools.NOTIFY).isEmpty(), problems(RoutineTools.NOTIFY).toString())
-        for (tool in listOf(RoutineTools.DELETE, RoutineTools.CREATE, RoutineTools.READ, RoutineTools.LIST)) {
+        for (tool in listOf(RoutineTools.DELETE, RoutineTools.CREATE, RoutineTools.READ, RoutineTools.LIST, RoutineTools.RUN)) {
             assertTrue(problems(tool).isNotEmpty(), "$tool must not run on its own")
         }
     }
@@ -375,6 +422,13 @@ class RoutinesTest {
         assertEquals("read_routine" to "morning", matched("run morning routine"))
         assertEquals("read_routine" to "wind down", matched("go through my wind down routine"))
         assertEquals("read_routine" to "evening", matched("what are the steps of my evening routine"))
+    }
+
+    @Test fun `phrases that execute a routine steps`() {
+        assertEquals("run_routine" to "morning", matched("execute my morning routine"))
+        assertEquals("run_routine" to "evening", matched("run the steps of my evening routine"))
+        assertEquals("run_routine" to "gym", matched("do the steps of the gym routine"))
+        assertEquals("read_routine" to "morning", matched("run my morning routine"), "plain \"run\" still only reads the steps out")
     }
 
     @Test fun `phrases that list routines`() {

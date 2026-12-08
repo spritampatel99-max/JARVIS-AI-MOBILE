@@ -33,10 +33,21 @@ object RoutineTools {
     /** Used by the reminder's automation. It only reads the routine and shows a notification, so it is allowed to run unattended. */
     const val NOTIFY = "notify_routine"
 
-    val NAMES = setOf(CREATE, READ, LIST, DELETE, NOTIFY)
+    /** Executes a routine's steps as commands. Only for routines the person switched to "run the steps". */
+    const val RUN = "run_routine"
 
-    fun create(store: RoutineStore, reminders: RoutineReminders, notifier: Notifier): List<Tool> =
-        listOf(CreateRoutineTool(store, reminders), ReadRoutineTool(store), ListRoutinesTool(store, reminders), DeleteRoutineTool(store, reminders), NotifyRoutineTool(store, notifier))
+    val NAMES = setOf(CREATE, READ, LIST, DELETE, NOTIFY, RUN)
+
+    fun create(
+        store: RoutineStore,
+        reminders: RoutineReminders,
+        notifier: Notifier,
+        runnerProvider: () -> RoutineRunner? = { null },
+    ): List<Tool> =
+        listOf(
+            CreateRoutineTool(store, reminders), ReadRoutineTool(store), ListRoutinesTool(store, reminders),
+            DeleteRoutineTool(store, reminders), NotifyRoutineTool(store, notifier), RunRoutineTool(store, runnerProvider),
+        )
 
     /** The numbered text of a routine, as read out and shown. */
     fun text(routine: Routine): String = buildString {
@@ -246,5 +257,45 @@ class NotifyRoutineTool(private val store: RoutineStore, private val notifier: N
         val body = routine.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
         if (!notifier.notify("routine-${routine.id}", "${routine.name} routine", body)) return ToolResult.Failure(ToolError.Failed("Android did not accept the notification."))
         return ToolResult.Success("Asked Android to show the ${routine.name} routine.", Verification.HANDED_OFF)
+    }
+}
+
+class RunRoutineTool(private val store: RoutineStore, private val runnerProvider: () -> RoutineRunner?) : Tool {
+    override val spec = ToolSpec(
+        name = RoutineTools.RUN,
+        description = "Run a saved routine's steps as commands (\"execute my morning routine\"). Only works for routines the person switched to " +
+            "\"run the steps\" in Routines; steps that need approval are refused and reported, never approved automatically.",
+        params = listOf(ParamSpec("name", ParamType.STRING, "Which routine, for example morning", maxLength = RoutineStore.MAX_NAME)),
+        risk = Risk.MEDIUM,
+        timeoutMs = 60_000L,
+        resultFormat = "HANDED_OFF/CONFIRMED per step: one line per step saying whether it ran. Private: steps may touch the phone.",
+    )
+
+    override fun describe(args: ToolArgs): String = "Run the \"${args.string("name").take(40)}\" routine's steps"
+
+    override suspend fun execute(args: ToolArgs): ToolResult {
+        val query = args.string("name")
+        val routine = when (val m = store.find(query)) {
+            is RoutineMatch.Found -> m.routine
+            else -> return RoutineTools.missing(m, query)
+        }
+        if (!routine.executeSteps) {
+            return ToolResult.Failure(
+                ToolError.Unsupported(
+                    "\"${routine.name}\" only reads its steps aloud. Turn on \"Run the steps\" for it in Routines if you want JARVIS to do them.",
+                ),
+            )
+        }
+        val runner = runnerProvider()
+            ?: return ToolResult.Failure(ToolError.Unavailable("Running routine steps is not available in this build."))
+        val lines = runner.run(routine)
+        val done = lines.count { it.endsWith("— done") }
+        val header = "${routine.name} routine: $done of ${routine.steps.size} steps done."
+        return ToolResult.Success(
+            header + "\n" + lines.joinToString("\n"),
+            if (done == routine.steps.size) Verification.CONFIRMED else Verification.HANDED_OFF,
+            answer = true,
+            private = true,
+        )
     }
 }

@@ -107,6 +107,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -414,7 +415,7 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
             OfflineTools.create { library.encyclopedia() } +
             listOf(com.jarvis.ai.update.CheckForUpdatesTool(updateClient, appVersion)) +
             ProductivityTools.create(productivity, wake, notifier) +
-            com.jarvis.ai.routines.RoutineTools.create(routines, routineReminders, notifier) +
+            com.jarvis.ai.routines.RoutineTools.create(routines, routineReminders, notifier, runnerProvider = { routineRunner }) +
             listOf(com.jarvis.ai.datausage.DataUsageTool(dataUsage, SystemTimeSource)) +
             WebTools.create(
                 weather = WeatherClient(transport),
@@ -461,6 +462,15 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
     /** Runs automations unattended: allow-listed low-risk tools only, and nothing that needs a confirmation. */
     private val automationRunner = AutomationRunner(automations, registry, permissions, audit, SystemTimeSource)
 
+    /** Runs routine steps the person opted in to execute. Sensitive steps are refused (deny-all gate), like automations. */
+    private val routineRunner = com.jarvis.ai.routines.RoutineRunner(
+        registry = registry,
+        permissions = permissions,
+        auditLog = audit,
+        time = SystemTimeSource,
+        clock = java.time.Clock.systemDefaultZone(),
+    )
+
     /** Delivers due reminders, runs due automations and asks Android for the next wake-up. */
     /** The facts about whether Android will wake the app, shared by the Automations screen and the nightly review. */
     fun scheduleFindings(): List<com.jarvis.ai.automation.HealthFinding> {
@@ -483,6 +493,23 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
 
     /** "Run now" from the Automations screen. Runs the same restricted way, and never moves the schedule. */
     suspend fun runAutomationNow(id: String) = automationRunner.runNow(id)
+
+    /** Event-trigger entry points (accessibility window changes, notification posts, power broadcasts). */
+    fun onAutomationAppOpened(packageName: String) {
+        appScope.launch { automationRunner.onAppOpened(packageName) }
+    }
+
+    fun onAutomationNotificationPosted(packageName: String) {
+        appScope.launch { automationRunner.onNotificationPosted(packageName) }
+    }
+
+    fun onAutomationChargingChanged(charging: Boolean) {
+        appScope.launch { automationRunner.onChargingChanged(charging) }
+    }
+
+    fun onAutomationBatteryLevel(percent: Int) {
+        appScope.launch { automationRunner.onBatteryLevel(percent) }
+    }
 
     // ---- readiness and security reviews -------------------------------------------------------------------
 

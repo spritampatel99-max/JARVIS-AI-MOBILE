@@ -151,7 +151,12 @@ class AutomationStore(private val storage: TextStorage, private val time: TimeSo
      * The next time strictly after [nowMs]. A fixed-interval "every N minutes" automation counts from the slot that was due ([anchorMs]), so a
      * late start never shifts the grid; slots missed while the phone was off are skipped, not replayed.
      */
-    private fun nextRun(trigger: AutoTrigger, nowMs: Long, zone: ZoneId, anchorMs: Long? = null): Long {
+    private fun nextRun(trigger: AutoTrigger, nowMs: Long, zone: ZoneId, anchorMs: Long? = null): Long? {
+        if (trigger is AutoTrigger.AppOpened || trigger is AutoTrigger.NotificationReceived ||
+            trigger is AutoTrigger.ChargingChanged || trigger is AutoTrigger.BatteryBelow
+        ) {
+            return null
+        }
         if (trigger is AutoTrigger.Every && trigger.mode == RepeatMode.FIXED_INTERVAL && anchorMs != null) {
             val step = trigger.minutes * 60_000L
             if (anchorMs > nowMs) return anchorMs
@@ -269,6 +274,10 @@ class AutomationStore(private val storage: TextStorage, private val time: TimeSo
                 put("days", buildJsonArray { for (d in t.days.sorted()) add(kotlinx.serialization.json.JsonPrimitive(d.name)) })
             }
             is AutoTrigger.Every -> { put("type", "every"); put("minutes", t.minutes); put("mode", t.mode.name) }
+            is AutoTrigger.AppOpened -> { put("type", "app_opened"); put("package", t.packageName) }
+            is AutoTrigger.NotificationReceived -> { put("type", "notification_received"); put("package", t.packageName) }
+            is AutoTrigger.ChargingChanged -> { put("type", "charging_changed"); put("charging", t.charging) }
+            is AutoTrigger.BatteryBelow -> { put("type", "battery_below"); put("percent", t.percent) }
         }
     }
 
@@ -281,6 +290,10 @@ class AutomationStore(private val storage: TextStorage, private val time: TimeSo
                 AutoTrigger.Weekly(o.strings("days").mapNotNull { n -> DayOfWeek.entries.firstOrNull { it.name == n } }.toSet(), hour, minute)
             } else null
             "every" -> o.long("minutes")?.toInt()?.let { AutoTrigger.Every(it, RepeatMode.entries.firstOrNull { m -> m.name == o.str("mode") } ?: RepeatMode.FIXED_INTERVAL) }
+            "app_opened" -> o.str("package")?.takeIf { it.isNotBlank() }?.let { AutoTrigger.AppOpened(it) }
+            "notification_received" -> o.str("package")?.takeIf { it.isNotBlank() }?.let { AutoTrigger.NotificationReceived(it) }
+            "charging_changed" -> o.bool("charging")?.let { AutoTrigger.ChargingChanged(it) }
+            "battery_below" -> o.long("percent")?.toInt()?.takeIf { it in 1..100 }?.let { AutoTrigger.BatteryBelow(it) }
             else -> null
         }
     }

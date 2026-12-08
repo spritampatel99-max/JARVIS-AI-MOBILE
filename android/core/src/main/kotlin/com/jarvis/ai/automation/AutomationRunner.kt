@@ -68,6 +68,60 @@ class AutomationRunner(
         return run(automation)
     }
 
+    private var lastFrontPackage: String? = null
+    private var lastCharging: Boolean? = null
+    private var lastBatteryLevel: Int? = null
+    private val lastEventRunMs = HashMap<String, Long>()
+
+    /** An app came to the front (accessibility window change). Fires only on entering an app, not on every window inside it. */
+    suspend fun onAppOpened(packageName: String): List<Outcome> {
+        if (packageName == lastFrontPackage) return emptyList()
+        lastFrontPackage = packageName
+        return runMatching { it is AutoTrigger.AppOpened && it.packageName == packageName }
+    }
+
+    /** A notification was posted by [packageName]. */
+    suspend fun onNotificationPosted(packageName: String): List<Outcome> =
+        runMatching { it is AutoTrigger.NotificationReceived && it.packageName == packageName }
+
+    /**
+     * Charging started or stopped. Edge-triggered: repeated readings of the same state do nothing.
+     * The first reading only seeds the state: the sticky power broadcast at process start must not
+     * fire a "charging started" automation just because the app process (re)started while plugged in.
+     */
+    suspend fun onChargingChanged(charging: Boolean): List<Outcome> {
+        val previous = lastCharging
+        lastCharging = charging
+        if (previous == null || previous == charging) return emptyList()
+        return runMatching { it is AutoTrigger.ChargingChanged && it.charging == charging }
+    }
+
+    /**
+     * The battery level changed to [percent]. Fires once when it crosses below a threshold.
+     * The first reading only seeds the level (the sticky battery broadcast at process start carries the
+     * current level), so opening the app with an already-low battery does not fire the automation.
+     */
+    suspend fun onBatteryLevel(percent: Int): List<Outcome> {
+        val previous = lastBatteryLevel
+        lastBatteryLevel = percent
+        if (previous == null) return emptyList()
+        return runMatching { it is AutoTrigger.BatteryBelow && percent < it.percent && previous >= it.percent }
+    }
+
+    private suspend fun runMatching(match: (AutoTrigger) -> Boolean): List<Outcome> {
+        val outcomes = ArrayList<Outcome>()
+        for (automation in store.automations.value) {
+            if (!automation.enabled || !match(automation.trigger)) continue
+            val now = time.nowMs()
+            val lastRun = lastEventRunMs[automation.id]
+            if (lastRun != null && now - lastRun < EVENT_COOLDOWN_MS) continue
+            if (!store.claim(automation.id, zone(), scheduled = false)) continue
+            lastEventRunMs[automation.id] = now
+            outcomes += run(automation)
+        }
+        return outcomes
+    }
+
     /** Runs an automation that has already been claimed, and always records how it ended. */
     private suspend fun run(automation: Automation): Outcome {
         val outcome = try {
@@ -98,5 +152,10 @@ class AutomationRunner(
         val failed = report.outcomes.filter { it.status != StepStatus.SUCCEEDED }
         val ok = failed.isEmpty() && report.outcomes.size == automation.actions.size
         return Outcome(automation.id, automation.name, ok, if (ok) "Ran ${report.outcomes.size} action(s)." else failed.firstOrNull()?.message ?: "Nothing ran.")
+    }
+
+    companion object {
+        /** Minimum gap between two event-triggered runs of the same automation (notification updates re-post often). */
+        const val EVENT_COOLDOWN_MS = 60_000L
     }
 }

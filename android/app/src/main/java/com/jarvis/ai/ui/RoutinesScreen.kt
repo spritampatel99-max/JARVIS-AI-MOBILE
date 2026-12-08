@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
 /**
  * Personal routines: named lists of steps that Jarvis reads out ("start my morning routine"), with an optional daily reminder.
  * Saving goes through the same tool the assistant uses, so a routine made here and one made by voice behave the same way.
- * The steps are only text. Nothing in a routine is ever run.
+ * By default the steps are only read out. A routine can be switched to "run the steps", and then only an explicit
+ * "execute my ... routine" runs them; steps that need approval are refused.
  */
 @Composable
 fun RoutinesScreen(container: AppContainer) {
@@ -45,7 +46,7 @@ fun RoutinesScreen(container: AppContainer) {
         SectionTitle(Glyph.CALENDAR, "Routines", "${routines.size} saved")
         GlassCard {
             Text("Make a list of steps in your own words. Say \"start my morning routine\" and Jarvis reads them out. A daily reminder can show them as a notification.", color = JarvisColors.Ink)
-            MutedText("The steps are only read or shown. Nothing in a routine is ever run, called or sent.")
+            MutedText("By default the steps are only read or shown. Switch a routine to \"Run the steps\" below and say \"execute my morning routine\" to have JARVIS do the steps that are commands; anything that needs your approval is refused, never approved for you.")
         }
         if (container.routines.saveFailed) {
             GlassCard(accent = JarvisColors.Warning) {
@@ -128,6 +129,7 @@ fun RoutinesScreen(container: AppContainer) {
                         message = (result as? ToolResult.Success)?.message ?: (result as? ToolResult.Failure)?.error?.message
                     }
                 },
+                onExecuteStepsChange = { container.routines.setExecuteSteps(routine.id, it) },
             )
         }
         if (routines.isEmpty()) MutedText("No routines yet.")
@@ -143,18 +145,37 @@ fun RoutinesScreen(container: AppContainer) {
 }
 
 @Composable
-private fun RoutineCard(routine: Routine, reminderActive: Boolean, onRead: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun RoutineCard(
+    routine: Routine,
+    reminderActive: Boolean,
+    onRead: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onExecuteStepsChange: (Boolean) -> Unit,
+) {
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(routine.name, Modifier.weight(1f), color = JarvisColors.Ink)
             if (routine.reminderHour != null) {
                 if (reminderActive) StatusPill("Daily ${routine.reminderText}", JarvisColors.Cyan) else StatusPill("Reminder off", JarvisColors.Warning)
             }
+            if (routine.executeSteps) StatusPill("Runs steps", JarvisColors.Cyan)
             GlyphButton(Glyph.TRASH, onClick = onDelete, size = 40.dp, description = "Delete routine")
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             routine.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", color = JarvisColors.Ink) }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Run the steps as commands", Modifier.weight(1f), color = JarvisColors.Ink)
+            SpectrumSwitch(routine.executeSteps, onExecuteStepsChange)
+        }
+        MutedText(
+            if (routine.executeSteps) {
+                "On: \"execute my ${routine.name} routine\" does the steps. Steps needing approval are refused."
+            } else {
+                "Off: \"start my ${routine.name} routine\" only reads the steps. Nothing is run, called or sent."
+            },
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassChip("Read it out", onClick = onRead, glyph = Glyph.VOLUME)
             GlassChip("Edit", onClick = onEdit, glyph = Glyph.TUNE)

@@ -48,6 +48,42 @@ sealed interface AutoTrigger {
         override fun nextAfter(from: ZonedDateTime): ZonedDateTime = from.plusMinutes(minutes.toLong())
         override fun describe() = if (minutes % 60 == 0) "Every ${minutes / 60} hour${if (minutes == 60) "" else "s"}" else "Every $minutes minutes"
     }
+
+    /** Runs when [packageName] comes to the front. Never scheduled; [nextAfter] is unused (the store keeps its next run null). */
+    data class AppOpened(val packageName: String) : AutoTrigger {
+        override fun nextAfter(from: ZonedDateTime): ZonedDateTime = from
+        override fun describe() = "When ${prettyPackage(packageName)} opens"
+    }
+
+    /** Runs when a notification from [packageName] is posted. Never scheduled; [nextAfter] is unused. */
+    data class NotificationReceived(val packageName: String) : AutoTrigger {
+        override fun nextAfter(from: ZonedDateTime): ZonedDateTime = from
+        override fun describe() = "When a notification arrives from ${prettyPackage(packageName)}"
+    }
+
+    /** Runs when charging starts ([charging] true) or stops. Edge-triggered by the runner. */
+    data class ChargingChanged(val charging: Boolean) : AutoTrigger {
+        override fun nextAfter(from: ZonedDateTime): ZonedDateTime = from
+        override fun describe() = if (charging) "When charging starts" else "When charging stops"
+    }
+
+    /** Runs once when the battery level crosses below [percent]. */
+    data class BatteryBelow(val percent: Int) : AutoTrigger {
+        override fun nextAfter(from: ZonedDateTime): ZonedDateTime = from
+        override fun describe() = "When the battery drops below $percent%"
+    }
+
+    companion object {
+        /** "com.phonepe.app" -> "Phonepe", "com.whatsapp" -> "Whatsapp": a readable last meaningful package segment. */
+        fun prettyPackage(packageName: String): String {
+            val parts = packageName.split('.').filter { it.isNotEmpty() }
+            val segment = when {
+                parts.size >= 3 && parts.last() in setOf("app", "android", "mobile") -> parts[parts.size - 2]
+                else -> parts.lastOrNull().orEmpty()
+            }
+            return segment.replaceFirstChar { it.uppercaseChar() }
+        }
+    }
 }
 
 /** What an "every N minutes" automation counts its interval from. A late run never moves a fixed schedule; a run that missed several slots runs once. */
@@ -102,6 +138,8 @@ object AutomationRules {
     const val MAX_INTERVAL_MINUTES = 24 * 60
     const val MAX_AUTOMATIONS = 30
 
+    private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
+
     fun validate(name: String, trigger: AutoTrigger, actions: List<AutoAction>, registry: ToolRegistry): List<String> {
         val problems = mutableListOf<String>()
         if (name.trim().length !in 2..60) problems += "The name must be 2 to 60 characters."
@@ -113,6 +151,16 @@ object AutomationRules {
             }
             is AutoTrigger.Every -> if (trigger.minutes !in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES) {
                 problems += "Android cannot reliably run something more often than every $MIN_INTERVAL_MINUTES minutes, or less often than once a day with this trigger."
+            }
+            is AutoTrigger.AppOpened -> if (!PACKAGE_NAME.matches(trigger.packageName)) {
+                problems += "Enter a package name like com.whatsapp."
+            }
+            is AutoTrigger.NotificationReceived -> if (!PACKAGE_NAME.matches(trigger.packageName)) {
+                problems += "Enter a package name like com.whatsapp."
+            }
+            is AutoTrigger.ChargingChanged -> Unit
+            is AutoTrigger.BatteryBelow -> if (trigger.percent !in 1..100) {
+                problems += "Choose a battery level between 1 and 100."
             }
         }
         if (actions.isEmpty()) problems += "Add at least one action."

@@ -3,6 +3,7 @@ package com.jarvis.ai.routines
 import com.jarvis.ai.core.common.IdGenerator
 import com.jarvis.ai.core.common.TextStorage
 import com.jarvis.ai.core.common.TimeSource
+import com.jarvis.ai.core.common.bool
 import com.jarvis.ai.core.common.long
 import com.jarvis.ai.core.common.parseJson
 import com.jarvis.ai.core.common.str
@@ -20,7 +21,8 @@ import kotlinx.serialization.json.put
 
 /**
  * A routine: a name and a list of steps in the person's own words ("Drink a glass of water", "Stretch for five minutes").
- * The steps are only ever read out or shown. They are text, never commands: nothing in a routine is run, called or sent.
+ * By default the steps are only read out or shown. If the person switches on [executeSteps] for a routine, each step is
+ * matched like a typed command and run (see RoutineRunner); steps that need approval are refused there.
  */
 data class Routine(
     val id: String,
@@ -31,6 +33,8 @@ data class Routine(
     val reminderMinute: Int? = null,
     /** The automation that shows the reminder, so deleting the routine can remove it. */
     val automationId: String? = null,
+    /** When true, "run_routine" executes the steps as commands (sensitive ones refused); when false they are only read aloud. */
+    val executeSteps: Boolean = false,
 ) {
     val reminderText: String? get() = if (reminderHour != null && reminderMinute != null) "%02d:%02d".format(Locale.ROOT, reminderHour, reminderMinute) else null
 }
@@ -111,6 +115,7 @@ class RoutineStore(private val storage: TextStorage, private val time: TimeSourc
             reminderHour = reminderHour,
             reminderMinute = reminderMinute,
             automationId = existing?.automationId,
+            executeSteps = existing?.executeSteps ?: false,
         )
         commit(if (existing == null) flow.value + routine else flow.value.map { if (it.id == existing.id) routine else it })
         RoutineSave.Saved(routine, replaced = existing != null)
@@ -119,6 +124,13 @@ class RoutineStore(private val storage: TextStorage, private val time: TimeSourc
     /** Records which automation delivers this routine's reminder (or none). */
     fun setAutomation(id: String, automationId: String?) = synchronized(lock) {
         commit(flow.value.map { if (it.id == id) it.copy(automationId = automationId) else it })
+    }
+
+    /** Switches whether "run_routine" may execute this routine's steps as commands (they are only read aloud otherwise). */
+    fun setExecuteSteps(id: String, execute: Boolean): Boolean = synchronized(lock) {
+        val exists = flow.value.any { it.id == id }
+        if (exists) commit(flow.value.map { if (it.id == id) it.copy(executeSteps = execute) else it })
+        exists
     }
 
     fun delete(id: String): Routine? = synchronized(lock) {
@@ -187,6 +199,7 @@ class RoutineStore(private val storage: TextStorage, private val time: TimeSourc
             r.reminderHour?.let { put("hour", it) }
             r.reminderMinute?.let { put("minute", it) }
             r.automationId?.let { put("automationId", it) }
+            if (r.executeSteps) put("executeSteps", true)
         })
     }.toString()
 
@@ -200,6 +213,7 @@ class RoutineStore(private val storage: TextStorage, private val time: TimeSourc
             reminderHour = o.long("hour")?.toInt()?.takeIf { it in 0..23 },
             reminderMinute = o.long("minute")?.toInt()?.takeIf { it in 0..59 },
             automationId = o.str("automationId"),
+            executeSteps = o.bool("executeSteps") ?: false,
         )
     }
 

@@ -45,6 +45,7 @@ class JarvisNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        (application as? JarvisApplication)?.container?.onAutomationNotificationPosted(sbn.packageName)
         try {
             announce(sbn, rankingMap)
         } catch (e: RuntimeException) {

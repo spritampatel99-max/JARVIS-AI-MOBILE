@@ -18,6 +18,17 @@ android {
         versionName = "0.1.0-dev"
     }
 
+    // The test phone (and most modern phones) are arm64-v8a only; shipping only that ABI keeps the
+    // sideload APK at ~half the universal size instead of carrying x86/x86_64/armeabi libraries too.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
+        }
+    }
+
     buildTypes {
         release {
             // R8 is left off until the keep rules have been tested on a device.
@@ -71,9 +82,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
 
-    // Hands-free: on-device detector for the word "Jarvis" (needs a free Picovoice AccessKey that the person enters in Prefs).
-    implementation(libs.porcupine.android)
-    // Offline wake word with no account or key (the default). Vosk calls its native code through JNA, which ships as an Android library.
+    // Hands-free: offline wake word with no account or key. Vosk calls its native code through JNA, which ships as an Android library.
     implementation(libs.vosk.android)
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     // Reading the offline library: its content blocks are zstd (current Kiwix files) or xz (older ones). zstd ships as an Android library with its native code.

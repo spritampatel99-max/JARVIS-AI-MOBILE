@@ -1,7 +1,5 @@
 package com.jarvis.ai.android.voice
 
-import ai.picovoice.porcupine.PorcupineException
-import ai.picovoice.porcupine.PorcupineManager
 import android.content.Context
 import com.jarvis.ai.voice.SafeZip
 import com.jarvis.ai.voice.VoskResult
@@ -35,30 +33,9 @@ interface WakeDetector {
 
 class WakeException(message: String) : Exception(message)
 
-/** The Picovoice Porcupine detector (needs the person's own AccessKey). */
-class PorcupineWake(private val manager: PorcupineManager) : WakeDetector {
-    override fun start() = try {
-        manager.start()
-    } catch (e: PorcupineException) {
-        throw WakeException(e.message.orEmpty().take(120))
-    }
-
-    override fun stop() = try {
-        manager.stop()
-    } catch (e: PorcupineException) {
-        // Stopping failed; the next start reports it if the microphone really is stuck.
-    }
-
-    override fun release() = try {
-        manager.delete()
-    } catch (e: PorcupineException) {
-        // Nothing more can be done.
-    }
-}
-
 /**
  * Listens for "Jarvis" with Vosk, an offline recogniser that needs no account or key. The recogniser is limited to the one word plus
- * "unknown", so it only reports "jarvis" or nothing. It runs the whole time the service waits, so it uses more battery than Porcupine,
+ * "unknown", so it only reports "jarvis" or nothing. It runs the whole time the service waits, so it uses battery while on,
  * and it can mishear other words; that cannot be tuned from here. The audio stays on the phone: Vosk has no network code.
  */
 class VoskWake(

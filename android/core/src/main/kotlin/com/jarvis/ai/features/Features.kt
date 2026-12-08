@@ -3,7 +3,7 @@ package com.jarvis.ai.features
 import com.jarvis.ai.models.Amount
 
 enum class FeatureId {
-    AI_ASSISTANT, LOCAL_AI_LAB, CLOUD_AI, VOICE_ASSISTANT, HANDS_FREE, NOTIFICATION_INTELLIGENCE,
+    AI_ASSISTANT, CLOUD_AI, VOICE_ASSISTANT, HANDS_FREE, NOTIFICATION_INTELLIGENCE,
     DEVICE_CONTROL, APPLICATION_LAUNCHER, PHONE_ASSISTANT, WHATSAPP_ASSISTANT, SMS_ASSISTANT,
     MOBILE_DATA_MONITOR, AUTOMATION_STUDIO, FILE_MANAGER, DOCUMENT_INTELLIGENCE, RESEARCH_WEB,
     AI_MEMORY, SMART_PLANNER, OFFLINE_KNOWLEDGE, CUSTOM_AGENT_CREATOR, SECURITY_CENTER,
@@ -69,13 +69,6 @@ object FeatureCatalog {
             capabilities = setOf(Capability.AI_ROUTER),
         ),
         Feature(
-            FeatureId.LOCAL_AI_LAB, "Local AI Lab",
-            "Install, test and manage the on-device Gemma models.",
-            Readiness.Planned(4), InternetNeed.OPTIONAL, OfflineSupport.FULL,
-            capabilities = setOf(Capability.LOCAL_RUNTIME, Capability.LOCAL_MODEL),
-            ramNote = "Depends on the model you install.",
-        ),
-        Feature(
             FeatureId.CLOUD_AI, "Cloud AI Integration",
             "Use your own keys for Gemini, Groq, OpenRouter, OpenAI, Claude, Mistral or OpenCode, or your own https endpoint, tried in the order you choose.",
             Readiness.Available, InternetNeed.REQUIRED, OfflineSupport.NONE,
@@ -91,7 +84,7 @@ object FeatureCatalog {
         ),
         Feature(
             FeatureId.HANDS_FREE, "Hands-Free Assistant",
-            "Say \"Jarvis\" to wake it without tapping the mic. A visible notification stays on while it listens. The offline listener needs no key (a one-time ~40 MB download); Picovoice is the alternative. Android does not let a microphone service start by itself, so after a restart you switch it on again.",
+            "Say \"Jarvis\" to wake it without tapping the mic. A visible notification stays on while it listens. The offline listener needs no key (a one-time ~40 MB download). Android does not let a microphone service start by itself, so after a restart you switch it on again.",
             Readiness.Available, InternetNeed.OPTIONAL, OfflineSupport.PARTIAL,
             permissions = listOf(
                 req(PermissionId.RECORD_AUDIO), req(PermissionId.POST_NOTIFICATIONS),

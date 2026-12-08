@@ -242,7 +242,7 @@ class SettingsStore(context: Context) {
             if (value != null) prefs.edit { putLong(KEY_LAST_WAKE, value) }
         }
 
-    /** Which detector listens for "Jarvis". Vosk needs no account; Porcupine needs the person's own Picovoice AccessKey. */
+    /** Which detector listens for "Jarvis" (the offline Vosk listener; any older stored value falls back to it). */
     var wakeEngine: WakeEngine
         get() = WakeEngine.entries.firstOrNull { it.name == prefs.getString(KEY_WAKE_ENGINE, null) } ?: WakeEngine.VOSK
         set(value) = prefs.edit { putString(KEY_WAKE_ENGINE, value.name) }

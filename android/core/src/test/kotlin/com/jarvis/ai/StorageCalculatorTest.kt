@@ -147,18 +147,10 @@ class StorageCalculatorTest {
 
     @Test
     fun featureCostsAreCountedOnceEvenWhenAFeatureIsBothChosenAndNeeded() {
-        val res = FeatureResolver.resolve(setOf(FeatureId.OFFLINE_KNOWLEDGE, FeatureId.LOCAL_AI_LAB), { builtFeature(it) })
+        val res = FeatureResolver.resolve(setOf(FeatureId.OFFLINE_KNOWLEDGE, FeatureId.FILE_MANAGER), { builtFeature(it) })
         val r = review(ModelChoice.SKIP, resolution = res)
         assertEquals(1, r.lines.count { it.label == "Offline Knowledge" })
         assertEquals(1, r.totalDownload.unknownCount)
-    }
-
-    @Test
-    fun localAiLabWithoutAModelGetsAWarning() {
-        val res = FeatureResolver.resolve(setOf(FeatureId.LOCAL_AI_LAB), { builtFeature(it) })
-        val r = review(ModelChoice.SKIP, resolution = res)
-        assertTrue(r.warnings.any { "no model is chosen" in it })
-        assertTrue(review(ModelChoice.LIGHT_ONLY, resolution = res).warnings.none { "no model is chosen" in it })
     }
 
     @Test

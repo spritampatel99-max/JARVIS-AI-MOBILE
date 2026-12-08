@@ -7,9 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,15 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarvis.ai.AppContainer
 import kotlinx.coroutines.launch
-import com.jarvis.ai.data.WakeEngine
 import com.jarvis.ai.android.voice.VoskModelState
 import com.jarvis.ai.android.device.AccessChecks
 import com.jarvis.ai.android.device.AccessKey
@@ -37,7 +32,7 @@ import com.jarvis.ai.android.voice.HandsFreeService
 import com.jarvis.ai.android.voice.HandsFreeStatus
 
 /**
- * Prefs > Hands-free. Turns the always-on "Jarvis" listener on and off, stores the Picovoice AccessKey it needs, and says
+ * Prefs > Hands-free. Turns the always-on "Jarvis" listener on and off, manages the offline wake-word model it needs, and says
  * plainly what it costs and what it cannot do. Every status shown here is the service's own report, not a guess.
  */
 @Composable
@@ -50,22 +45,14 @@ fun HandsFreeScreen(container: AppContainer) {
 
     val micAllowed = remember(refresh) { AccessChecks.state(context, AccessKey.MICROPHONE) == AccessState.ALLOWED }
     val overlayAllowed = remember(refresh) { AccessChecks.state(context, AccessKey.OVERLAY) == AccessState.ALLOWED }
-    var hasKey by remember(refresh) { mutableStateOf(container.keys.has(HandsFreeService.ACCESS_KEY_NAME)) }
-    var keyInput by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     val listening = status is HandsFreeStatus.Waiting || status is HandsFreeStatus.Busy
-
-    var engine by remember { mutableStateOf(container.settings.wakeEngine) }
     val voskState by container.voskModel.state.collectAsStateWithLifecycle()
     val heard by HandsFreeService.heardText.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun startNow() {
-        if (engine == WakeEngine.PORCUPINE && !container.keys.has(HandsFreeService.ACCESS_KEY_NAME)) {
-            note = "Enter your Picovoice AccessKey below first."
-            return
-        }
-        if (engine == WakeEngine.VOSK && !container.voskModel.isInstalled()) {
+        if (!container.voskModel.isInstalled()) {
             note = "Download the offline wake-word model below first."
             return
         }
@@ -115,32 +102,14 @@ fun HandsFreeScreen(container: AppContainer) {
             )
         }
 
-        SectionTitle(Glyph.MIC, "Wake-word listener", engine.label)
+        SectionTitle(Glyph.MIC, "Wake-word listener", "Offline, no key")
         GlassCard {
-            ChoiceChips(
-                options = WakeEngine.entries,
-                selected = engine,
-                label = { it.label },
-                onSelect = { chosen ->
-                    if (listening) {
-                        note = "Turn hands-free off before changing the listener."
-                    } else {
-                        engine = chosen
-                        container.settings.wakeEngine = chosen
-                    }
-                },
-            )
             MutedText(
-                if (engine == WakeEngine.VOSK) {
-                    "Runs fully on this phone with no account and no key. It listens the whole time, so it uses more battery than Picovoice, " +
-                        "and it can sometimes mishear another word as \"Jarvis\"."
-                } else {
-                    "Picovoice Porcupine: lighter on battery and more accurate, but it needs your own free AccessKey and contacts Picovoice to check it."
-                },
+                "Runs fully on this phone with no account and no key. It listens the whole time, so it uses battery while on, " +
+                    "and it can sometimes mishear another word as \"Jarvis\".",
             )
         }
 
-        if (engine == WakeEngine.VOSK) {
             SectionTitle(Glyph.STORAGE, "Offline listener model", when (voskState) {
                 VoskModelState.Installed -> "installed"
                 is VoskModelState.Downloading -> "downloading"
@@ -173,46 +142,7 @@ fun HandsFreeScreen(container: AppContainer) {
                     )
                 }
             }
-        }
 
-        if (engine == WakeEngine.PORCUPINE) {
-        SectionTitle(Glyph.LOCK, "Picovoice AccessKey", if (hasKey) "saved" else "needed")
-        GlassCard {
-            MutedText(
-                "The word \"Jarvis\" is detected on this phone by Picovoice Porcupine. It needs a free personal AccessKey from console.picovoice.ai. " +
-                    "The key is stored encrypted on this phone. Picovoice may need internet to check the key when the listener starts. " +
-                    "Check Picovoice's current terms for the limits of a free key.",
-            )
-            OutlinedTextField(
-                value = keyInput,
-                onValueChange = { keyInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (hasKey) "Key saved - enter a new one to replace it" else "AccessKey") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                shape = MaterialTheme.shapes.medium,
-                colors = jarvisFieldColors(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlowButton("Save key", enabled = keyInput.isNotBlank(), onClick = {
-                    val stored = container.keys.put(HandsFreeService.ACCESS_KEY_NAME, keyInput.trim())
-                    note = if (stored) null else "Could not store the key securely on this device."
-                    keyInput = ""
-                    hasKey = container.keys.has(HandsFreeService.ACCESS_KEY_NAME)
-                })
-                GlowButton("Open Picovoice console", subtle = true, onClick = { openWebPage(context, "https://console.picovoice.ai/") })
-            }
-            if (hasKey) {
-                GlowButton("Remove key", subtle = true, onClick = {
-                    container.keys.remove(HandsFreeService.ACCESS_KEY_NAME)
-                    container.settings.handsFreeOn = false
-                    if (listening) HandsFreeService.stop(context)
-                    hasKey = false
-                })
-            }
-        }
-        }
 
         SectionTitle(Glyph.MIC, "Interrupting Jarvis", if (ui.bargeIn) "on" else "off")
         GlassCard {

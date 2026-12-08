@@ -41,10 +41,11 @@ class FeatureCatalogTest {
     // ---- catalogue integrity -----------------------------------------------------------------
 
     @Test
-    fun allTwentyFiveFeaturesFromTheProductPromptArePresentOnceAndTheBluetoothCompanion() {
-        assertEquals(26, FeatureId.entries.size)
+    fun allCatalogueFeaturesArePresentOnce() {
+        // 25: the unusable Local AI Lab entry was removed (the opt-in LiteRT engine stays, unlisted).
+        assertEquals(25, FeatureId.entries.size)
         assertEquals(FeatureId.entries.toSet(), FeatureCatalog.all.map { it.id }.toSet())
-        assertEquals(26, FeatureCatalog.all.size)
+        assertEquals(25, FeatureCatalog.all.size)
     }
 
     @Test
@@ -151,9 +152,9 @@ class FeatureCatalogTest {
 
     @Test
     fun aFeatureThatIsNotBuiltIsRejectedWithItsPhase() {
-        val r = FeatureResolver.resolve(setOf(FeatureId.LOCAL_AI_LAB, FeatureId.CLOUD_AI))
+        val r = FeatureResolver.resolve(setOf(FeatureId.FILE_MANAGER, FeatureId.CLOUD_AI))
         assertEquals(setOf(FeatureId.CLOUD_AI), r.explicit)
-        assertTrue("Phase 4" in r.rejected.getValue(FeatureId.LOCAL_AI_LAB))
+        assertTrue("Phase 5" in r.rejected.getValue(FeatureId.FILE_MANAGER))
         assertTrue(r.capabilities.isEmpty())
     }
 
@@ -201,11 +202,11 @@ class FeatureCatalogTest {
     fun aBuiltFeatureNeedingAnUnbuiltOneReportsItAsUnmet() {
         val custom: (FeatureId) -> Feature = {
             val f = FeatureCatalog.feature(it)
-            if (it == FeatureId.DEVICE_CONTROL) f.copy(requires = f.requires + FeatureId.LOCAL_AI_LAB) else f
+            if (it == FeatureId.DEVICE_CONTROL) f.copy(requires = f.requires + FeatureId.FILE_MANAGER) else f
         }
         val r = FeatureResolver.resolve(setOf(FeatureId.DEVICE_CONTROL), custom)
-        assertEquals(mapOf(FeatureId.DEVICE_CONTROL to setOf(FeatureId.LOCAL_AI_LAB)), r.unmet)
-        assertFalse(FeatureId.LOCAL_AI_LAB in r.active)
+        assertEquals(mapOf(FeatureId.DEVICE_CONTROL to setOf(FeatureId.FILE_MANAGER)), r.unmet)
+        assertFalse(FeatureId.FILE_MANAGER in r.active)
     }
 
     // ---- editing a selection -----------------------------------------------------------------
@@ -216,7 +217,7 @@ class FeatureCatalogTest {
         assertEquals(setOf(FeatureId.CLOUD_AI), ok.selection.chosen)
         assertNull(ok.refused)
 
-        val refused = FeatureSelection().select(FeatureId.LOCAL_AI_LAB)
+        val refused = FeatureSelection().select(FeatureId.FILE_MANAGER)
         assertTrue(refused.selection.chosen.isEmpty())
         assertTrue("not built yet" in refused.refused!!)
     }
@@ -255,9 +256,8 @@ class FeatureCatalogTest {
     }
 
     @Test
-    fun theLocalAiPresetNamesLocalFeaturesEvenThoughTheyAreNotBuilt() {
-        val (sel, notBuilt) = FeatureSelection.fromPreset(ProfilePreset.LOCAL_AI)
-        assertTrue(FeatureId.LOCAL_AI_LAB in notBuilt)
+    fun theLocalAiPresetDoesNotSwitchCloudOn() {
+        val (sel, _) = FeatureSelection.fromPreset(ProfilePreset.LOCAL_AI)
         assertFalse(FeatureId.CLOUD_AI in sel.chosen, "the local preset should not switch cloud on")
     }
 
@@ -291,7 +291,7 @@ class FeatureCatalogTest {
 
     @Test
     fun aFeatureThatIsNotBuiltOnlyEverSaysSo() {
-        assertEquals(setOf(FeatureStatus.NOT_BUILT_YET), status(FeatureId.LOCAL_AI_LAB, built = false))
+        assertEquals(setOf(FeatureStatus.NOT_BUILT_YET), status(FeatureId.FILE_MANAGER, built = false))
     }
 
     @Test
@@ -335,14 +335,6 @@ class FeatureCatalogTest {
     @Test
     fun withoutADeviceProfileHardwareIsNotJudged() {
         assertTrue(FeatureStatus.UNSUPPORTED !in status(FeatureId.VOICE_ASSISTANT, device = null))
-    }
-
-    @Test
-    fun localAiNeedsADownloadUntilAModelIsInstalled() {
-        val before = status(FeatureId.LOCAL_AI_LAB)
-        assertTrue(FeatureStatus.REQUIRES_DOWNLOAD in before && FeatureStatus.OFFLINE_READY !in before)
-        val after = status(FeatureId.LOCAL_AI_LAB, models = setOf(ModelId.GEMMA3_1B))
-        assertTrue(FeatureStatus.REQUIRES_DOWNLOAD !in after && FeatureStatus.OFFLINE_READY in after)
     }
 
     @Test

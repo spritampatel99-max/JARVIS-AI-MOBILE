@@ -30,10 +30,10 @@ import com.jarvis.ai.R
 
 /*
  * Design: the "Prismatic Spectral Core" look from the Stitch screens (Home, Chat, Tools, Logs, Prefs): a near-black blue
- * void, cyan / violet / magenta light, glass cards with a thin white edge, Inter for reading and Space Grotesk for the
- * small uppercase labels. Colours, type sizes and radii below are copied from the Tailwind config in those screens.
+ * void, cyan / violet / magenta light, glass cards with a thin white edge, and Inter throughout.
+ * Colours, type sizes and radii below are copied from the Tailwind config in those screens.
  *
- * Fonts are bundled in the app (res/font) so they work offline: Inter and Space Grotesk, both SIL Open Font License 1.1
+ * Fonts are bundled in the app (res/font) so they work offline: Inter (SIL Open Font License 1.1
  * (licence texts in docs/legal). Material Symbols are not used; icons are drawn in code (see Glyphs.kt).
  */
 val Inter = FontFamily(
@@ -43,11 +43,6 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
-val SpaceGrotesk = FontFamily(
-    Font(R.font.space_grotesk_medium, FontWeight.Medium),
-    Font(R.font.space_grotesk_semibold, FontWeight.SemiBold),
-    Font(R.font.space_grotesk_bold, FontWeight.Bold),
-)
 
 /** The colours that change between the dark and the light look (and, with dynamic colour, take their accents from the wallpaper). */
 class JarvisPalette(
@@ -176,10 +171,10 @@ private val AppTypography = Typography(
     bodyLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 22.sp, letterSpacing = 0.005.em),
     bodySmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.01.em),
-    labelLarge = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.06.em),
-    labelMedium = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.08.em),
+    labelLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.06.em),
+    labelMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.08.em),
     // The design uses 9 px here; 10 sp keeps the same look but is easier to read.
-    labelSmall = TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.1.em),
+    labelSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.1.em),
 )
 
 private val AppShapes = Shapes(

@@ -23,7 +23,7 @@ enum class ProfilePreset(val title: String, val description: String) {
                 FeatureId.SECURITY_CENTER,
             )
             LOCAL_AI -> setOf(
-                FeatureId.AI_ASSISTANT, FeatureId.DEVICE_CONTROL, FeatureId.LOCAL_AI_LAB,
+                FeatureId.AI_ASSISTANT, FeatureId.DEVICE_CONTROL,
                 FeatureId.OFFLINE_KNOWLEDGE, FeatureId.OFFLINE_PREPARATION_CENTER,
                 FeatureId.VOICE_ASSISTANT, FeatureId.SECURITY_CENTER,
             )

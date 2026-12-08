@@ -84,10 +84,6 @@ class StorageCalculator(
             val size = info?.size ?: Amount.Unknown("Size not known yet")
             lines += StorageLine(info?.spec?.displayName ?: id.name, download = size, installed = size)
         }
-        if (chosenModels.isEmpty() && FeatureId.LOCAL_AI_LAB in resolution.active) {
-            warnings += "Local AI Lab is selected but no model is chosen. Local AI will not work until one is installed."
-        }
-
         // Features: each contributes its own extra download/storage; shared capabilities add nothing twice
         // because only features (not capabilities) carry costs and each feature is counted once.
         for (id in resolution.active.sortedBy { it.ordinal }) {

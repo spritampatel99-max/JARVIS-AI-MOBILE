@@ -1,9 +1,5 @@
 package com.jarvis.ai.android.voice
 
-import ai.picovoice.porcupine.Porcupine
-import ai.picovoice.porcupine.PorcupineException
-import ai.picovoice.porcupine.PorcupineManager
-import ai.picovoice.porcupine.PorcupineManagerCallback
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -24,7 +20,6 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.jarvis.ai.AppContainer
 import com.jarvis.ai.JarvisApplication
-import com.jarvis.ai.data.WakeEngine
 import com.jarvis.ai.ui.MainActivity
 import com.jarvis.ai.ui.Sender
 import kotlinx.coroutines.CoroutineScope
@@ -57,9 +52,8 @@ sealed interface HandsFreeStatus {
 /**
  * Always-on "Jarvis" listening.
  *
- * While this service runs, a small on-device wake-word detector (Picovoice Porcupine, keyword "Jarvis") listens to the
- * microphone. It does not recognise speech, store audio or send anything anywhere except that Picovoice checks the
- * AccessKey the person typed in. When it hears the word, the detector is paused (two things cannot share the microphone),
+ * While this service runs, an on-device wake-word detector (the offline Vosk listener, keyword "Jarvis") listens to the
+ * microphone. It does not recognise speech, store audio or send anything anywhere. When it hears the word, the detector is paused (two things cannot share the microphone),
  * a beep plays, and the ordinary speech recogniser takes one request. The request then goes through the very same assistant
  * as typed chat: same tools, same checks, same confirmation rules. When the assistant is done and quiet, the detector resumes.
  *
@@ -107,10 +101,7 @@ class HandsFreeService : Service() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return fail("Allow the microphone first (Prefs > Access).")
         }
-        val detector: WakeDetector = when (container.settings.wakeEngine) {
-            WakeEngine.PORCUPINE -> buildPorcupine() ?: return START_NOT_STICKY
-            WakeEngine.VOSK -> buildVosk() ?: return START_NOT_STICKY
-        }
+        val detector: WakeDetector = buildVosk() ?: return START_NOT_STICKY
         wake = detector
 
         val shield = container.overlayShield
@@ -136,31 +127,6 @@ class HandsFreeService : Service() {
     }
 
     /** @return the detector, or null after reporting why it could not be made. */
-    private fun buildPorcupine(): WakeDetector? {
-        val accessKey = container.keys.get(ACCESS_KEY_NAME)
-        if (accessKey.isNullOrBlank()) {
-            fail("Enter your Picovoice AccessKey first (Prefs > Hands-free), or switch to the offline listener that needs no key.")
-            return null
-        }
-        return try {
-            PorcupineWake(
-                PorcupineManager.Builder()
-                    .setAccessKey(accessKey)
-                    .setKeyword(Porcupine.BuiltInKeyword.JARVIS)
-                    .setSensitivity(SENSITIVITY)
-                    .setErrorCallback { e -> main.post { fail("The wake-word listener stopped: ${e.message.orEmpty().take(120)}") } }
-                    .build(applicationContext, PorcupineManagerCallback { main.post { onWakeWord() } }),
-            )
-        } catch (e: PorcupineException) {
-            // The message never contains the key. Typical causes: a wrong AccessKey, no internet to check it, or the free limit.
-            fail("The wake-word listener could not start: ${e.message.orEmpty().take(160)}")
-            null
-        } catch (e: RuntimeException) {
-            fail("The wake-word listener could not start (${e.javaClass.simpleName}).")
-            null
-        }
-    }
-
     private fun buildVosk(): WakeDetector? {
         val model = container.voskModel.open()
         if (model == null) {
@@ -430,12 +396,8 @@ class HandsFreeService : Service() {
     companion object {
         const val ACTION_STOP = "com.jarvis.ai.action.HANDS_FREE_STOP"
 
-        /** Name of the Picovoice AccessKey in the encrypted key store. */
-        const val ACCESS_KEY_NAME = "picovoice_access_key"
-
         private const val CHANNEL_ID = "hands_free"
         private const val NOTIFICATION_ID = 4102
-        private const val SENSITIVITY = 0.65f
         private const val RESUME_DELAY_MS = 600L
         private const val STATUS_LINGER_MS = 1_500L
         private const val REPLY_MIN_MS = 3_000L

@@ -2,10 +2,9 @@ package com.jarvis.ai.data
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
-/** The detector that listens for the word "Jarvis" while hands-free is on. */
+/** The detector that listens for the word "Jarvis" while hands-free is on. Only the offline Vosk listener remains. */
 enum class WakeEngine(val label: String) {
     VOSK("Offline, no key"),
-    PORCUPINE("Picovoice (needs key)"),
 }
 
 /**

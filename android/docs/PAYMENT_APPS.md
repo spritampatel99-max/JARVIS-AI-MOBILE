@@ -36,3 +36,11 @@ Do each step, then open the payment app. Stop at the first step where it stops c
 
 ## What to tell me
 Which step it stopped closing at, and the payment app's name. If it is step 2, the accessibility service is the cause and the answer is payment mode (or leaving the service off); no code change can hide that service from the app. If it is step 1 or 3, the card or the overlay permission is the cause and I can change the code further.
+
+## Update 2026-12-08 (banking shield)
+- The built-in list now also covers Google Pay (`...files.payout`), Kotak, Mobikwik, Freecharge, PayZapp, SBI Card, SBI YONO and Amazon's shopping app (which carries Amazon Pay).
+- The floating card now fails closed: it is not shown when the app in front cannot be known (accessibility off and no Usage access), instead of assuming it is safe. Usage access is used as a fallback front-app source.
+- When a guarded app is in front (or JARVIS opens one), hands-free listening now stops completely, not just the card, and says why in its status.
+- The accessibility service itself still cannot be hidden from a banking app that checks for it; "payment mode" (which switches the service off) remains the reliable workaround.
+
+These changes are core-tested; on-phone verification is still pending.

@@ -92,7 +92,9 @@ class AndroidDeviceAnalyzer(context: Context) : DeviceAnalyzer {
             bluetooth = feature(pm, PackageManager.FEATURE_BLUETOOTH),
             audioOutput = feature(pm, PackageManager.FEATURE_AUDIO_OUTPUT),
             speechRecognition = read("Could not query speech recognition") { SpeechRecognizer.isRecognitionAvailable(appContext) },
-            onDeviceSpeechRecognition = read("Could not query on-device speech recognition") { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) },
+            onDeviceSpeechRecognition = read("Could not query on-device speech recognition") {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) else false
+            },
             textToSpeech = read("Could not query text-to-speech") {
                 @Suppress("DEPRECATION")
                 pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0).isNotEmpty()

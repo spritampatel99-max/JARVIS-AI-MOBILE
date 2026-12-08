@@ -44,6 +44,7 @@ class ModelLister(private val http: JsonHttp) {
             ProviderId.OPENROUTER -> openAiStyle("https://openrouter.ai/api/v1/models", if (key == null) emptyMap() else bearer(key))
             ProviderId.ANTHROPIC -> anthropic(key.orEmpty())
             ProviderId.MISTRAL -> openAiStyle("https://api.mistral.ai/v1/models", bearer(key))
+            ProviderId.OPENCODE -> openAiStyle("https://opencode.ai/inference/v1/models", bearer(key))
             ProviderId.FREELLM -> {
                 val parsed = CustomEndpoint.parse(endpoint)
                 if (parsed is CustomEndpoint.Parsed.Bad) throw ProviderError.MissingConfig(parsed.reason)

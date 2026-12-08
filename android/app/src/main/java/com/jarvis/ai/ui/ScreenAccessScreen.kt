@@ -80,9 +80,19 @@ fun ScreenAccessScreen(container: AppContainer) {
             )
             GlowButton(if (screenOn) "Manage in Settings" else "Turn on in Settings", subtle = screenOn, onClick = { open(AccessKey.ACCESSIBILITY) })
             MutedText(
-                "If Android greys the switch out because the app was installed from a file, open Settings > Apps > JARVIS 3.0, tap the three dots " +
-                    "and choose \"Allow restricted settings\", then switch it on.",
+                "If Android greys the switch out (required on Android 13+ for apps installed from a file): " +
+                    "1) open App info for JARVIS 3.0 (button below, or yourself in Settings > Apps); " +
+                    "2) tap the three dots at the top-right; 3) choose \"Allow restricted settings\"; " +
+                    "4) come back here and switch Phone control on.",
             )
+            if (!screenOn) {
+                GlowButton("Open App info", subtle = true, onClick = {
+                    try {
+                        settingsLauncher.launch(AccessChecks.appSettingsIntent(context))
+                    } catch (e: ActivityNotFoundException) {
+                    }
+                })
+            }
         }
 
         var tapType by remember { mutableStateOf(container.settings.tapAndTypeOn) }
@@ -153,6 +163,16 @@ fun ScreenAccessScreen(container: AppContainer) {
                     "and banking, payment and password apps are left out.",
             )
             GlowButton(if (notesOn) "Manage in Settings" else "Turn on in Settings", subtle = notesOn, onClick = { open(AccessKey.NOTIFICATION_ACCESS) })
+        }
+
+        val frontPkg = remember(refresh) { ScreenHub.accessibility?.frontPackage() }
+        SectionTitle(Glyph.INFO, "Screen diagnostics", "live")
+        GlassCard {
+            MutedText("Phone control service: ${if (screenRunning) "running" else "not running"}")
+            MutedText("Tap and type switch: ${if (tapType) "on" else "off"}")
+            MutedText("Notification access: ${if (notesRunning) "running" else "off"}")
+            MutedText("Front app now: ${frontPkg ?: "unknown — turn on Phone control or Usage access"}")
+            MutedText("Last screen action: ${ScreenHub.lastScreenDiagnostic}")
         }
 
         SectionTitle(Glyph.SHIELD, "Never read these apps", "${blocked.size} added")

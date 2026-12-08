@@ -4,7 +4,9 @@ import android.app.GrammaticalInflectionManager
 import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
@@ -28,13 +30,42 @@ enum class Addressing(val label: String, val gender: Int, val promptValue: Strin
     companion object {
         /** The current choice; "No preference" when Android reports anything else. */
         fun current(context: Context): Addressing {
-            val manager = context.getSystemService(GrammaticalInflectionManager::class.java) ?: return NOT_SET
-            val gender = manager.applicationGrammaticalGender
+            if (Build.VERSION.SDK_INT < 34) return NOT_SET
+            val gender = Api34Gender.currentGender(context) ?: return NOT_SET
             return entries.firstOrNull { it.gender == gender } ?: NOT_SET
         }
 
         /** Read by the planner for each request; only "feminine" and "masculine" ever reach the prompt. */
         fun promptValue(context: Context): String? = current(context).promptValue
+    }
+}
+
+/**
+ * Every LocaleManager (API 33) reference lives here, behind @RequiresApi. Android's verifier loads
+ * classes a method merely mentions — even on untaken branches — and LocaleManager does not exist below
+ * API 33, so touching it from the composable itself crashes older Android despite the SDK_INT guard.
+ * Callers check SDK_INT first; these helpers are only verified/loaded when actually called.
+ */
+internal object Api33Locales {
+    @RequiresApi(33)
+    fun applicationLocales(context: Context): LocaleList? =
+        context.getSystemService(LocaleManager::class.java)?.applicationLocales
+
+    @RequiresApi(33)
+    fun setApplicationLocales(context: Context, locales: LocaleList) {
+        context.getSystemService(LocaleManager::class.java).applicationLocales = locales
+    }
+}
+
+/** Same reasoning as [Api33Locales], for GrammaticalInflectionManager (API 34). */
+internal object Api34Gender {
+    @RequiresApi(34)
+    fun currentGender(context: Context): Int? =
+        context.getSystemService(GrammaticalInflectionManager::class.java)?.applicationGrammaticalGender
+
+    @RequiresApi(34)
+    fun setGender(context: Context, gender: Int) {
+        context.getSystemService(GrammaticalInflectionManager::class.java)?.setRequestedApplicationGrammaticalGender(gender)
     }
 }
 
@@ -48,8 +79,8 @@ private val LANGUAGES = listOf("" to "Follow phone", "en" to "English", "hi" to 
 @Composable
 fun LanguageControls() {
     val context = LocalContext.current
-    val locales = remember { context.getSystemService(LocaleManager::class.java) }
-    var language by remember { mutableStateOf(locales?.applicationLocales?.takeIf { !it.isEmpty }?.get(0)?.language.orEmpty()) }
+    val locales = remember { if (Build.VERSION.SDK_INT >= 33) Api33Locales.applicationLocales(context) else null }
+    var language by remember { mutableStateOf(if (Build.VERSION.SDK_INT >= 33) locales?.takeIf { !it.isEmpty }?.get(0)?.language.orEmpty() else "") }
     var addressing by remember { mutableStateOf(Addressing.current(context)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -60,7 +91,12 @@ fun LanguageControls() {
             label = { code -> LANGUAGES.first { it.first == code }.second },
             onSelect = { code ->
                 language = code
-                locales?.applicationLocales = if (code.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(code)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    Api33Locales.setApplicationLocales(
+                        context,
+                        if (code.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(code),
+                    )
+                }
             },
         )
         Text("How should I address you in Hindi?", style = MaterialTheme.typography.titleSmall, color = JarvisColors.Ink)
@@ -70,7 +106,9 @@ fun LanguageControls() {
             label = { it.label },
             onSelect = { choice ->
                 addressing = choice
-                context.getSystemService(GrammaticalInflectionManager::class.java)?.setRequestedApplicationGrammaticalGender(choice.gender)
+                if (Build.VERSION.SDK_INT >= 34) {
+                    Api34Gender.setGender(context, choice.gender)
+                }
             },
         )
         Text(

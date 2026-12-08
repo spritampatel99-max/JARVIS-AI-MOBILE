@@ -5,6 +5,7 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.RemoteException
 import android.util.Log
 import com.jarvis.ai.datausage.AppLabel
@@ -61,6 +62,7 @@ class AndroidDataUsage(private val context: Context) : DataUsagePort {
     }
 
     /** A readable name for a uid. Apps this app is not allowed to see by name are shown honestly as "Other app", never guessed. */
+    @Suppress("DEPRECATION")
     private fun label(uid: Int): AppLabel {
         when (uid) {
             NetworkStats.Bucket.UID_REMOVED -> return AppLabel("removed", "Removed apps")
@@ -71,7 +73,7 @@ class AndroidDataUsage(private val context: Context) : DataUsagePort {
         val packages = pm.getPackagesForUid(uid)
         val first = packages?.firstOrNull() ?: return AppLabel("uid$uid", "Other app")
         return try {
-            AppLabel(first, pm.getApplicationLabel(pm.getApplicationInfo(first, PackageManager.ApplicationInfoFlags.of(0))).toString())
+            AppLabel(first, pm.getApplicationLabel(if (Build.VERSION.SDK_INT >= 33) pm.getApplicationInfo(first, PackageManager.ApplicationInfoFlags.of(0)) else pm.getApplicationInfo(first, 0)).toString())
         } catch (e: PackageManager.NameNotFoundException) {
             AppLabel(first, first)
         }

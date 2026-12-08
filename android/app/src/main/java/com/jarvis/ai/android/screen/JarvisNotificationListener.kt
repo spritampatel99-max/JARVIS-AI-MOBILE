@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.os.BundleCompat
 import com.jarvis.ai.JarvisApplication
 import com.jarvis.ai.ai.tools.screen.NotificationInfo
 import com.jarvis.ai.android.voice.BluetoothAudio
@@ -104,7 +105,7 @@ class JarvisNotificationListener : NotificationListenerService() {
     private fun messageLines(extras: android.os.Bundle?): List<String> {
         if (extras == null) return emptyList()
         val styled = try {
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Bundle::class.java)
+            BundleCompat.getParcelableArray(extras, Notification.EXTRA_MESSAGES, android.os.Bundle::class.java)
                 ?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }
                 ?.mapNotNull { it.text?.toString()?.trim()?.takeIf { text -> text.isNotEmpty() } }
                 .orEmpty()

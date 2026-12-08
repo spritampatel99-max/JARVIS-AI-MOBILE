@@ -8,8 +8,10 @@ package com.jarvis.ai.ai.tools.screen
  *
  *  - [noteLaunch] is called when JARVIS itself opens an app. If that app is one the card must stay off ([ScreenGuard.mayDrawOver]),
  *    the card is held back for [holdMs] and [onBlocked] fires so a card already on screen is taken down at once.
- *  - [mayShow] asks the app in front ([front], null when it cannot be known) and answers no for such an app. An unknown app is
- *    treated as fine: there is nothing else to go on, and "payment mode" is the way to switch JARVIS off before paying.
+ *  - [mayShow] asks the app in front ([front], null when it cannot be known) and answers no for such an app.
+ *    An unknown front app (null/blank, or the lookup failed) fails closed: the card is not shown. Not knowing
+ *    which app is in front is exactly when drawing could put the card over a payment app, so JARVIS would
+ *    rather show no card than risk it. (The hands-free service itself keeps listening; only the card is held.)
  *  - [recheck] is called when Android says a window changed; it takes the card down if a guarded app has come to the front.
  *
  * Only package names are used. Nothing on a screen is read.
@@ -65,7 +67,7 @@ class OverlayShield(
         } catch (e: RuntimeException) {
             null
         }
-        val ok = pkg.isNullOrBlank() || guard.mayDrawOver(pkg)
+        val ok = !pkg.isNullOrBlank() && guard.mayDrawOver(pkg)
         synchronized(lock) {
             checked = true
             checkedAtMs = now()

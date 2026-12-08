@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import androidx.core.app.AlarmManagerCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -165,7 +166,8 @@ object AccessChecks {
 
         AccessKey.EXACT_ALARMS -> {
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            if (alarms.canScheduleExactAlarms()) AccessState.ALLOWED else AccessState.NOT_ALLOWED
+            // AlarmManagerCompat answers true below API 31, where exact alarms need no permission.
+            if (AlarmManagerCompat.canScheduleExactAlarms(alarms)) AccessState.ALLOWED else AccessState.NOT_ALLOWED
         }
 
         AccessKey.OVERLAY ->

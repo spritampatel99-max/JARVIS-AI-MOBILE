@@ -220,6 +220,14 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
         settings = { providerSettings(ProviderId.MISTRAL) },
     )
 
+    // OpenCode Console (Zen gateway): OpenAI-compatible chat completions for its chat models, one Bearer Console key.
+    private val openCode = OpenAiCompatibleProvider(
+        id = ProviderId.OPENCODE,
+        http = cloudHttp,
+        endpoint = "https://opencode.ai/inference/openai/v1/chat/completions",
+        settings = { providerSettings(ProviderId.OPENCODE) },
+    )
+
     // "FreeLLM / own endpoint": an OpenAI-compatible service at an https address the person types in. Nothing is built in,
     // the key is optional, and an address that CustomEndpoint refuses leaves the provider unconfigured.
     private val freeLlm = OpenAiCompatibleProvider(
@@ -242,6 +250,7 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
         ProviderId.OPENAI to openAi,
         ProviderId.ANTHROPIC to anthropic,
         ProviderId.MISTRAL to mistral,
+        ProviderId.OPENCODE to openCode,
         ProviderId.FREELLM to freeLlm,
     )
 
@@ -373,7 +382,10 @@ class AppContainer(context: Context, val foreground: ForegroundTracker) {
      * Keeps the floating hands-free card off payment, banking and password apps, which often close themselves when something is
      * drawn over them. It only ever sees package names.
      */
-    val overlayShield: OverlayShield = OverlayShield(screenGuard, front = { ScreenHub.accessibility?.frontPackage() })
+    val overlayShield: OverlayShield = OverlayShield(
+        screenGuard,
+        front = { ScreenHub.accessibility?.frontPackage() ?: com.jarvis.ai.android.screen.UsageFrontPackage.frontPackage(appContext) },
+    )
 
     /** Decides what is read aloud when a notification arrives while Bluetooth audio is connected. Uses the same guard, so banking and password apps stay silent. */
     val announcer = com.jarvis.ai.voice.NotificationAnnouncer(screenGuard) { System.currentTimeMillis() }

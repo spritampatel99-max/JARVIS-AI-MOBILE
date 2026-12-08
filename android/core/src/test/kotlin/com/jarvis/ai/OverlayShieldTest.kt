@@ -27,6 +27,17 @@ class OverlayShieldTest {
         }
     }
 
+    @Test fun `newer Indian payment apps are guarded too`() {
+        for (pkg in listOf(
+            "com.google.android.apps.nbu.files.payout", "com.kotak811811", "com.mobikwik_new",
+            "com.freecharge.android", "com.hdfc.payzapp", "com.sbicardmobile", "com.sbi.yono",
+            "com.amazon.mShop.android.shopping",
+        )) {
+            assertFalse(guard.mayDrawOver(pkg), pkg)
+            assertFalse(guard.mayRead(pkg), pkg)
+        }
+    }
+
     @Test fun `ordinary apps JARVIS itself and an unknown app may be drawn over`() {
         for (pkg in listOf("com.whatsapp", "com.google.android.youtube", own, "COM.JARVIS.AI", "", "   ")) {
             assertTrue(guard.mayDrawOver(pkg), "'$pkg'")
@@ -42,9 +53,9 @@ class OverlayShieldTest {
 
     // ---- what is in front ------------------------------------------------------------------------------------------
 
-    @Test fun `the card may show when nothing is known about the front app`() {
+    @Test fun `the card does not show when nothing is known about the front app`() {
         frontApp = null
-        assertTrue(shield().mayShow())
+        assertFalse(shield().mayShow())
     }
 
     @Test fun `the card may show over an ordinary app`() {
@@ -57,14 +68,14 @@ class OverlayShieldTest {
         assertFalse(shield().mayShow())
     }
 
-    @Test fun `a blank front package counts as unknown`() {
+    @Test fun `a blank front package counts as unknown and fails closed`() {
         frontApp = " "
-        assertTrue(shield().mayShow())
+        assertFalse(shield().mayShow())
     }
 
-    @Test fun `a failing lookup counts as unknown and does not crash`() {
+    @Test fun `a failing lookup fails closed and does not crash`() {
         val s = OverlayShield(guard, front = { throw IllegalStateException("service gone") }, now = { clock })
-        assertTrue(s.mayShow())
+        assertFalse(s.mayShow())
     }
 
     @Test fun `the front app is looked up at most once in the cache window`() {
@@ -147,6 +158,7 @@ class OverlayShieldTest {
         s.noteLaunch("com.whatsapp")
         s.noteLaunch(own)
         assertEquals(0, blocked)
+        frontApp = "com.whatsapp"
         assertTrue(s.mayShow())
     }
 
@@ -166,6 +178,7 @@ class OverlayShieldTest {
         clock += 30_000
         assertFalse(s.mayShow())
         clock += 15_000
+        frontApp = "com.whatsapp"
         assertTrue(s.mayShow())
     }
 

@@ -16,7 +16,7 @@ J.A.R.V.I.S. is being developed as a standalone Android application, with a focu
     
 - **Phone Control:** Access supported device functions and app interactions.
     
-- **Multiple AI Providers:** Connect services such as Gemini, OpenAI, Claude, Groq, and others.
+- **Multiple AI Providers:** OpenCode is the default; also connect Gemini, OpenAI, Claude, Groq, OpenRouter, Mistral or your own endpoint. Each provider card has a Sign in button that opens the provider's official key page.
     
 - **Local AI Support:** On-device model integration is under development.
     
@@ -69,7 +69,7 @@ After installing, add your AI provider's API key in the app's settings â€” 
 
 J.A.R.V.I.S. is an active development project.
 
-The core module has passed its automated tests, and the Android app has compiled in the CI workflow. However, the latest build has not yet been tested on a physical device.
+The core module's automated tests pass (1,170+), and the Android app builds in CI. The December 2026 build was smoke-tested on a physical Android 11 device (install, setup wizard, main screens, Cloud AI) after `minSdk` was lowered to 30 with SDK-guarded fallbacks; full feature-by-feature device testing is still in progress.
 
 Some features are incomplete, experimental, or dependent on Android permissions and external services.
 

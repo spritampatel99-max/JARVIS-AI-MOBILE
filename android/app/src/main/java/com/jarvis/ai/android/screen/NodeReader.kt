@@ -13,6 +13,7 @@ import com.jarvis.ai.ai.tools.screen.ScreenRow
  * in nodes, depth and lines so a huge or cyclic page cannot stall the phone.
  */
 internal object NodeReader {
+    private const val MAX_SCROLLABLES = 6
     private const val MAX_NODES = 2_000
     private const val MAX_DEPTH = 40
     private const val MAX_LINES = 150
@@ -88,7 +89,7 @@ internal object NodeReader {
      * pressable stands for its nearest pressable parent. Password boxes are never returned. The caller recycles the result.
      */
     fun pressables(root: AccessibilityNodeInfo, label: String): List<AccessibilityNodeInfo> {
-        val wanted = label.trim()
+        val wanted = label.trim().replace(Regex("\\s+"), " ")
         if (wanted.isEmpty()) return emptyList()
         val exact = LinkedHashMap<Int, AccessibilityNodeInfo>()
         val partial = LinkedHashMap<Int, AccessibilityNodeInfo>()
@@ -98,7 +99,7 @@ internal object NodeReader {
             if (node.isClickable) return AccessibilityNodeInfo(node)
             var parent = node.parent
             var hops = 0
-            while (parent != null && hops < 4) {
+            while (parent != null && hops < 8) {
                 if (parent.isClickable) return parent
                 val next = parent.parent
                 recycle(parent)
@@ -118,7 +119,7 @@ internal object NodeReader {
                     node.text?.toString(),
                     node.contentDescription?.toString(),
                     node.viewIdResourceName?.substringAfterLast('/'),
-                ).map { it.trim() }
+                ).map { it.trim().replace(Regex("\\s+"), " ") }
                 val isExact = texts.any { it.equals(wanted, ignoreCase = true) }
                 val isPartial = !isExact && wanted.length >= 3 && texts.any { it.contains(wanted, ignoreCase = true) }
                 if (isExact || isPartial) {
@@ -128,6 +129,116 @@ internal object NodeReader {
                         if (bucket.keys.none { bucket[it] == t }) bucket[bucket.size] = t else recycle(t)
                     }
                 }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try {
+                    visit(child, depth + 1)
+                } finally {
+                    recycle(child)
+                }
+            }
+        }
+
+        visit(root, 0)
+        if (exact.isEmpty() && partial.isEmpty()) {
+            return clickableByDescendant(root, wanted)
+        }
+        val chosen = if (exact.isNotEmpty()) exact else partial
+        (if (chosen === exact) partial else exact).values.forEach { recycle(it) }
+        return chosen.values.toList()
+    }
+
+    /** Every visible scrollable node, largest first (at most [MAX_SCROLLABLES]). The caller recycles the result. */
+    fun scrollables(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val found = ArrayList<Pair<Long, AccessibilityNodeInfo>>()
+        val budget = intArrayOf(MAX_NODES)
+        val rect = Rect()
+
+        fun visit(node: AccessibilityNodeInfo, depth: Int) {
+            if (budget[0] <= 0 || depth > MAX_DEPTH) return
+            budget[0]--
+            if (!node.isVisibleToUser) return
+            if (node.isScrollable) {
+                node.getBoundsInScreen(rect)
+                val area = rect.width().toLong() * rect.height().toLong()
+                found += area to AccessibilityNodeInfo(node)
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try {
+                    visit(child, depth + 1)
+                } finally {
+                    recycle(child)
+                }
+            }
+        }
+
+        visit(root, 0)
+        val sorted = found.sortedByDescending { it.first }
+        sorted.drop(MAX_SCROLLABLES).forEach { recycle(it.second) }
+        return sorted.take(MAX_SCROLLABLES).map { it.second }
+    }
+
+    /**
+     * Second chance for [pressables]: a clickable container whose own text is empty but which holds the
+     * labelled control inside it, nested deeper than the parent climb reaches. Bounded like the main
+     * pass; the caller recycles the result.
+     */
+    private fun clickableByDescendant(root: AccessibilityNodeInfo, wanted: String): List<AccessibilityNodeInfo> {
+        val exact = LinkedHashMap<String, AccessibilityNodeInfo>()
+        val partial = LinkedHashMap<String, AccessibilityNodeInfo>()
+        val budget = intArrayOf(MAX_NODES)
+
+        fun descendantTexts(node: AccessibilityNodeInfo): List<String> {
+            val out = ArrayList<String>()
+            val inner = intArrayOf(60)
+
+            fun walk(n: AccessibilityNodeInfo, depth: Int) {
+                if (inner[0] <= 0 || depth > 6 || out.size >= 12) return
+                inner[0]--
+                if (!n.isVisibleToUser || n.isPassword) return
+                listOfNotNull(n.text?.toString(), n.contentDescription?.toString())
+                    .map { it.trim().replace(Regex("\\s+"), " ") }
+                    .filter { it.isNotEmpty() }
+                    .forEach { if (it !in out) out += it }
+                for (i in 0 until n.childCount) {
+                    val child = n.getChild(i) ?: continue
+                    try {
+                        walk(child, depth + 1)
+                    } finally {
+                        recycle(child)
+                    }
+                }
+            }
+
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                try {
+                    walk(child, 1)
+                } finally {
+                    recycle(child)
+                }
+            }
+            return out
+        }
+
+        fun visit(node: AccessibilityNodeInfo, depth: Int) {
+            if (budget[0] <= 0 || depth > MAX_DEPTH) return
+            budget[0]--
+            if (!node.isVisibleToUser) return
+            if (node.isClickable && !node.isPassword) {
+                val texts = descendantTexts(node)
+                val isExact = texts.any { it.equals(wanted, ignoreCase = true) }
+                val isPartial = !isExact && wanted.length >= 3 && texts.any { it.contains(wanted, ignoreCase = true) }
+                if (isExact || isPartial) {
+                    val rect = Rect()
+                    node.getBoundsInScreen(rect)
+                    val key = rect.toShortString()
+                    val bucket = if (isExact) exact else partial
+                    if (key !in bucket) bucket[key] = AccessibilityNodeInfo(node)
+                }
+                return // descendants were already scanned as this container's labels
             }
             for (i in 0 until node.childCount) {
                 val child = node.getChild(i) ?: continue
@@ -190,32 +301,48 @@ internal object NodeReader {
      * that stands for the item. Password and typing boxes are left out. The caller recycles every node in the result.
      */
     fun rowsWithNodes(root: AccessibilityNodeInfo): List<Pair<ScreenRow, AccessibilityNodeInfo>> {
-        var container = biggestScrollable(root) ?: return emptyList()
-        // Some lists wrap their items in a single holder; look one or two levels down for the real items.
-        var hops = 0
-        while (container.childCount == 1 && hops < 2) {
-            val only = container.getChild(0) ?: break
-            recycle(container)
-            container = only
-            hops++
-        }
-        val out = ArrayList<Pair<ScreenRow, AccessibilityNodeInfo>>()
-        try {
-            for (i in 0 until container.childCount) {
-                if (out.size >= MAX_ROWS) break
-                val item = container.getChild(i) ?: continue
-                if (!item.isVisibleToUser) {
-                    recycle(item)
-                    continue
-                }
-                val parts = ArrayList<ScreenPart>()
-                collectParts(item, 0, intArrayOf(MAX_ROW_NODES), parts)
-                if (parts.isEmpty()) recycle(item) else out += ScreenRow(parts) to item
+        // Try scrollable containers largest-first, unwrapping single-child wrappers (a page
+        // ScrollView around a ViewPager around the real list). The first container that yields
+        // at least two readable rows wins; a lone found row is kept only if nothing better appears.
+        val candidates = scrollables(root)
+        if (candidates.isEmpty()) return emptyList()
+        var fallback: List<Pair<ScreenRow, AccessibilityNodeInfo>> = emptyList()
+        for (candidate in candidates) {
+            var container = candidate
+            var hops = 0
+            while (container.childCount == 1 && hops < 6) {
+                val only = container.getChild(0) ?: break
+                recycle(container)
+                container = only
+                hops++
             }
-        } finally {
-            recycle(container)
+            val out = ArrayList<Pair<ScreenRow, AccessibilityNodeInfo>>()
+            try {
+                for (i in 0 until container.childCount) {
+                    if (out.size >= MAX_ROWS) break
+                    val item = container.getChild(i) ?: continue
+                    if (!item.isVisibleToUser) {
+                        recycle(item)
+                        continue
+                    }
+                    val parts = ArrayList<ScreenPart>()
+                    collectParts(item, 0, intArrayOf(MAX_ROW_NODES), parts)
+                    if (parts.isEmpty()) recycle(item) else out += ScreenRow(parts) to item
+                }
+            } finally {
+                recycle(container)
+            }
+            if (out.size >= 2) {
+                if (fallback.isNotEmpty()) fallback.forEach { recycle(it.second) }
+                return out
+            }
+            if (fallback.isEmpty() && out.isNotEmpty()) {
+                fallback = out
+            } else {
+                out.forEach { recycle(it.second) }
+            }
         }
-        return out
+        return fallback
     }
 
     private fun collectParts(node: AccessibilityNodeInfo, depth: Int, budget: IntArray, out: MutableList<ScreenPart>) {

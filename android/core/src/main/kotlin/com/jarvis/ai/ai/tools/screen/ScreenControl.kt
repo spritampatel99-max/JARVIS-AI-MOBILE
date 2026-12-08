@@ -258,11 +258,13 @@ class ScreenGuard(
         /** Parts of a package name that mark a money or secrets app. Deliberately broad: a wrongly blocked app is an inconvenience, a wrongly read bank screen is not. */
         val SENSITIVE_WORDS = listOf(
             "bank", "paisa", "upi", "bhim", "paytm", "phonepe", "paypal", "venmo", "wallet", "razorpay", "cred.club",
+            "gpay", "payout", "kotak", "mobikwik", "freecharge", "payzapp", "sbicard", "yono",
             "password", "authenticator", "keepass", "bitwarden", "lastpass", "1password", "onepassword", "dashlane", "keeper.security",
         )
 
         private val NEVER = setOf(
             "com.samsung.android.spay", "com.squareup.cash", "in.org.npci.upiapp", "com.google.android.apps.walletnfcrel",
+            "com.google.android.apps.nbu.files.payout", "com.amazon.mshop.android.shopping",
         )
 
         /** Looked at but never acted on: the screens where Android asks to allow something. */

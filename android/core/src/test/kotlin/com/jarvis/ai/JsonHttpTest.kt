@@ -437,16 +437,28 @@ class JsonHttpTest {
     // ---- Provider catalogue --------------------------------------------------------------
 
     @Test
-    fun theSevenCloudProvidersAreListedOnceEach() {
+    fun theEightCloudProvidersAreListedOnceEach() {
         assertEquals(
             setOf(
                 ProviderId.GEMINI, ProviderId.GROQ, ProviderId.OPENROUTER, ProviderId.OPENAI, ProviderId.ANTHROPIC,
-                ProviderId.MISTRAL, ProviderId.FREELLM,
+                ProviderId.MISTRAL, ProviderId.OPENCODE, ProviderId.FREELLM,
             ),
             ProviderId.entries.toSet(),
         )
         assertEquals(ProviderId.entries.toList(), ProviderId.DEFAULT_ORDER.sortedBy { ProviderId.entries.indexOf(it) })
         assertEquals(ProviderId.entries.size, ProviderId.DEFAULT_ORDER.distinct().size)
+    }
+
+    @Test
+    fun everyBuiltInProviderHasAnOfficialSignInPage() {
+        assertEquals("https://opencode.ai/console", ProviderId.OPENCODE.signInUrl)
+        assertEquals("https://aistudio.google.com/apikey", ProviderId.GEMINI.signInUrl)
+        assertEquals("https://console.groq.com/keys", ProviderId.GROQ.signInUrl)
+        assertEquals("https://openrouter.ai/settings/keys", ProviderId.OPENROUTER.signInUrl)
+        assertEquals("https://platform.openai.com/api-keys", ProviderId.OPENAI.signInUrl)
+        assertEquals("https://console.anthropic.com/settings/keys", ProviderId.ANTHROPIC.signInUrl)
+        assertEquals("https://console.mistral.ai/api-keys", ProviderId.MISTRAL.signInUrl)
+        assertEquals(null, ProviderId.FREELLM.signInUrl)
     }
 
     @Test

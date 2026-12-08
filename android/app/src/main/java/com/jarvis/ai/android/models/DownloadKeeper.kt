@@ -5,6 +5,7 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.content.ContextCompat
 
 /**
@@ -27,10 +28,10 @@ object DownloadKeeper {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return false
         // Already scheduled or running: the watcher inside it covers every download, and scheduling again would restart it.
         if (scheduler.getPendingJob(JOB_ID) != null) return true
-        val job = JobInfo.Builder(JOB_ID, ComponentName(context, ModelDownloadJobService::class.java))
-            .setUserInitiated(true)
+        val builder = JobInfo.Builder(JOB_ID, ComponentName(context, ModelDownloadJobService::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .build()
+        if (Build.VERSION.SDK_INT >= 34) builder.setUserInitiated(true)
+        val job = builder.build()
         return try {
             scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
         } catch (e: RuntimeException) {

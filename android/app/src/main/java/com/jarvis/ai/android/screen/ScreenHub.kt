@@ -12,4 +12,16 @@ object ScreenHub {
 
     @Volatile
     var notifications: JarvisNotificationListener? = null
+
+    /** What the last screen action did, in plain words with no screen content. Shown in Prefs > Phone control > Screen diagnostics. */
+    @Volatile
+    var lastScreenDiagnostic: String = "No screen action yet."
+
+    @Volatile
+    var lastScreenDiagnosticAtMs: Long = 0L
+
+    fun noteScreenDiagnostic(message: String) {
+        lastScreenDiagnostic = message
+        lastScreenDiagnosticAtMs = System.currentTimeMillis()
+    }
 }

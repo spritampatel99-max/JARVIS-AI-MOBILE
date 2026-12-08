@@ -1,6 +1,7 @@
 package com.jarvis.ai.ui
 
 import android.content.ActivityNotFoundException
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -128,6 +129,27 @@ fun AccessList() {
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+
+    if (Build.VERSION.SDK_INT >= 33 && states[AccessKey.ACCESSIBILITY] == AccessState.NOT_ALLOWED) {
+        AppearIn {
+            GlassCard(accent = MaterialTheme.colorScheme.outline) {
+                Text("Phone control switch greyed out?", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Apps installed from a file need one extra Android permission before Accessibility can be switched on (Android 13+): " +
+                        "open App info (button below), tap the three dots at the top-right, choose \"Allow restricted settings\", " +
+                        "then come back here and turn on Phone control.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                GlowButton("Open App info", subtle = true, onClick = {
+                    try {
+                        settingsLauncher.launch(AccessChecks.appSettingsIntent(context))
+                    } catch (e: ActivityNotFoundException) {
+                    }
+                })
+            }
         }
     }
 

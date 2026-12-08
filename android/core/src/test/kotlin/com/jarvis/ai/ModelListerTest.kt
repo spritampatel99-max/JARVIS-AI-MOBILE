@@ -52,6 +52,22 @@ class ModelListerTest {
     }
 
     @Test
+    fun openCodeListsChatModelsFromTheZenGatewayAndNeedsTheConsoleKey() = runTest {
+        transport.reply(
+            200,
+            """{"data":[{"id":"deepseek-v4.1-flash"},{"id":"text-embedding-3-small"},{"id":"kimi-k2.5"}]}""",
+        )
+
+        val models = lister.list(ProviderId.OPENCODE, "oc_key_test")
+
+        assertEquals(listOf("deepseek-v4.1-flash", "kimi-k2.5"), models.map { it.id })
+        val (url, headers) = transport.gets.single()
+        assertEquals("https://opencode.ai/inference/v1/models", url)
+        assertEquals("Bearer oc_key_test", headers["Authorization"])
+        assertFailsWith<ProviderError.MissingConfig> { lister.list(ProviderId.OPENCODE, null) }
+    }
+
+    @Test
     fun openRouterListsFreeModelsFirstAndNeedsNoKey() = runTest {
         transport.reply(
             200,

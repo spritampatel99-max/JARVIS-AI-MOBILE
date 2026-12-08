@@ -77,7 +77,7 @@ object FeatureCatalog {
         ),
         Feature(
             FeatureId.CLOUD_AI, "Cloud AI Integration",
-            "Use your own keys for Gemini, Groq, OpenRouter, OpenAI, Claude or Mistral, or your own https endpoint, tried in the order you choose.",
+            "Use your own keys for Gemini, Groq, OpenRouter, OpenAI, Claude, Mistral or OpenCode, or your own https endpoint, tried in the order you choose.",
             Readiness.Available, InternetNeed.REQUIRED, OfflineSupport.NONE,
         ),
         Feature(

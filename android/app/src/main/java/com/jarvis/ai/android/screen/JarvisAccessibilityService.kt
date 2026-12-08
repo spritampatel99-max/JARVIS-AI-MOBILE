@@ -88,12 +88,15 @@ class JarvisAccessibilityService : AccessibilityService() {
             if (pkg.isBlank()) return Scroll.NoWindow
             val app = FrontApp(pkg, labelOf(pkg))
             if (!allow(pkg)) return Scroll.Refused(app)
-            val target = NodeReader.biggestScrollable(root) ?: return Scroll.NothingToScroll(app)
+            val targets = NodeReader.scrollables(root)
+            if (targets.isEmpty()) return Scroll.NothingToScroll(app)
             try {
                 val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                return if (target.performAction(action)) Scroll.Done(app) else Scroll.CouldNot(app)
+                // Largest first, but a wrapper page often refuses while the real list inside scrolls.
+                val done = targets.any { it.performAction(action) }
+                return if (done) Scroll.Done(app) else Scroll.CouldNot(app)
             } finally {
-                NodeReader.recycle(target)
+                targets.forEach { NodeReader.recycle(it) }
             }
         } finally {
             NodeReader.recycle(root)

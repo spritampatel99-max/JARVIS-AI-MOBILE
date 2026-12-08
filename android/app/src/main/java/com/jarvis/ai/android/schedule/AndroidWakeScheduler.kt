@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.AlarmManagerCompat
 import com.jarvis.ai.productivity.WakeResult
 import com.jarvis.ai.productivity.WakeScheduler
 
@@ -24,7 +25,7 @@ class AndroidWakeScheduler(private val context: Context) : WakeScheduler {
     )
 
     override fun schedule(atMs: Long): WakeResult = try {
-        val exact = alarms.canScheduleExactAlarms()
+        val exact = AlarmManagerCompat.canScheduleExactAlarms(alarms)
         if (exact) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending())
         } else {

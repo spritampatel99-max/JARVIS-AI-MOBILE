@@ -29,6 +29,11 @@ data class ChatPage(val chats: List<ChatSummary>) {
  * chat rows is reported as "not recognised" and never as "zero unread".
  */
 object WhatsAppChatList {
+    private val TIME_LIKE_MONTH_FIRST = Regex(
+        """^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s+\d{2,4})?$""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val TIME_LIKE = Regex(
         """^(?:\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?|yesterday|today|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}\s+[a-z]{3,9}(?:\s+\d{2,4})?|कल|आज)$""",
         RegexOption.IGNORE_CASE,
@@ -40,10 +45,14 @@ object WhatsAppChatList {
     fun parse(rows: List<ScreenRow>): ChatPage = ChatPage(rows.mapNotNull(::chat))
 
     private fun chat(row: ScreenRow): ChatSummary? {
-        val named = row.parts.firstOrNull { it.id.contains("contact_name", ignoreCase = true) }?.text?.trim().orEmpty()
-        val texts = row.parts.map { it.text.trim() }.filter { it.isNotEmpty() }
-        val timeLike = texts.any { TIME_LIKE.matches(it) } || row.parts.any { it.id.contains("date", ignoreCase = true) && it.text.isNotBlank() }
-        val hasChatId = named.isNotEmpty() || row.parts.any { it.id.contains("conversations_row", ignoreCase = true) && !it.id.contains("archived", ignoreCase = true) }
+        fun norm(s: String): String = s.replace(' ', ' ').replace(' ', ' ').trim()
+        val named = row.parts.firstOrNull { it.id.contains("contact_name", ignoreCase = true) }?.text?.let { norm(it) }.orEmpty()
+        val texts = row.parts.map { norm(it.text) }.filter { it.isNotEmpty() }
+        val timeLike = texts.any { TIME_LIKE.matches(it) || TIME_LIKE_MONTH_FIRST.matches(it) } || row.parts.any { it.id.contains("date", ignoreCase = true) && it.text.isNotBlank() }
+        val hasChatId = named.isNotEmpty() || row.parts.any {
+            (it.id.contains("conversations_row", ignoreCase = true) || it.id.contains("contact_row_container", ignoreCase = true)) &&
+                !it.id.contains("archived", ignoreCase = true)
+        }
         // A chat row has its marked name, or a time stamp with at least a name and a preview beside it.
         val name = when {
             named.isNotEmpty() -> named
@@ -63,7 +72,7 @@ object WhatsAppChatList {
             if (n > 0) return ChatSummary(name.take(MAX_NAME), n, countKnown = true)
         }
         // Only descriptions are searched for the words: a message preview that happens to say "unread" must not count.
-        val descriptions = row.parts.map { it.description.trim() }.filter { it.isNotEmpty() }
+        val descriptions = row.parts.map { norm(it.description) }.filter { it.isNotEmpty() }
         for (text in descriptions) {
             val m = UNREAD_COUNT.find(text) ?: continue
             val n = m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.toIntOrNull() ?: continue

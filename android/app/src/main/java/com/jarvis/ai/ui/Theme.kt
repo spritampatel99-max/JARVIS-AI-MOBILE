@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import android.os.Build
 import com.jarvis.ai.data.ThemeMode
 import com.jarvis.ai.data.UiPrefs
 import androidx.compose.runtime.Composable
@@ -238,7 +239,7 @@ fun JarvisTheme(prefs: UiPrefs = UiPrefs(), content: @Composable () -> Unit) {
     val dark = isJarvisDark(prefs.themeMode)
     val context = LocalContext.current
     val base = if (dark) DarkScheme else LightScheme
-    val scheme = if (prefs.dynamicColor) {
+    val scheme = if (prefs.dynamicColor && Build.VERSION.SDK_INT >= 31) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         base

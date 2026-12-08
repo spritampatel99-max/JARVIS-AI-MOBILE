@@ -3,6 +3,7 @@ package com.jarvis.ai.android.models
 import android.app.NotificationManager
 import android.app.job.JobParameters
 import android.app.job.JobService
+import android.os.Build
 import com.jarvis.ai.JarvisApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ class ModelDownloadJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         DownloadNotifications.ensureChannel(this)
         // A user-initiated job must show a notification as soon as it starts.
-        setNotification(
+        if (Build.VERSION.SDK_INT >= 34) setNotification(
             params,
             DownloadNotifications.ID,
             DownloadNotifications.build(this, "Preparing the download…", percent = null),

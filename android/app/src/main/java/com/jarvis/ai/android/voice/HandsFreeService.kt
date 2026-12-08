@@ -116,7 +116,20 @@ class HandsFreeService : Service() {
         val shield = container.overlayShield
         overlay = HandsFreeOverlay(this, mayShow = shield::mayShow).also { card -> card.onCancel = { cancelPending() } }
         // A payment app opening (or coming to the front) takes the card down at once. May be called from any thread.
-        shield.onBlocked = { scope.launch { hideJob?.cancel(); overlay?.hide() } }
+        shield.onBlocked = {
+            scope.launch {
+                hideJob?.cancel()
+                overlay?.hide()
+                // A guarded (payment/banking/password) app is in front or being opened: stop listening
+                // entirely, not just the card, and say why. Restarting is the person's tap in the app,
+                // as Android 14 requires for a microphone service anyway.
+                stopHandsFree()
+                status.value = HandsFreeStatus.Problem(
+                    "Stopped listening because a payment or banking app is in front. " +
+                        "Turn hands-free on again in the app when you are done.",
+                )
+            }
+        }
         startController()
         status.value = HandsFreeStatus.Waiting
         return START_NOT_STICKY

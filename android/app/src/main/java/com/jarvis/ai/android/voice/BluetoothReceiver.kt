@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.jarvis.ai.JarvisApplication
 import com.jarvis.ai.android.screen.ScreenHub
 import com.jarvis.ai.ui.MainActivity
@@ -77,7 +78,7 @@ class BluetoothReceiver : BroadcastReceiver() {
     }
 
     private fun nameFrom(intent: Intent): String? = try {
-        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)?.name?.trim()?.takeIf { it.isNotEmpty() }
+        IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)?.name?.trim()?.takeIf { it.isNotEmpty() }
     } catch (e: SecurityException) {
         null
     }

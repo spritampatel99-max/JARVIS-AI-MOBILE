@@ -1,5 +1,8 @@
 package com.jarvis.ai.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -43,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -181,7 +185,7 @@ private fun SubHeader(title: String, onBack: () -> Unit) {
 // ---- Cloud providers ---------------------------------------------------------------------------------------------
 
 /** Providers that try several models in order, so a picked model is added to the list instead of replacing it. */
-private fun isPool(id: ProviderId): Boolean = id == ProviderId.GROQ || id == ProviderId.OPENROUTER
+private fun isPool(id: ProviderId): Boolean = id == ProviderId.GROQ || id == ProviderId.OPENROUTER || id == ProviderId.OPENCODE
 
 private fun addToPool(current: String, model: String): String {
     val parts = current.split(',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -274,6 +278,7 @@ private fun ProviderCard(
     vm: AgentViewModel,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val ownEndpoint = row.id == ProviderId.FREELLM
     var keyInput by remember(row.id) { mutableStateOf("") }
     var modelInput by remember(row.id, row.model) { mutableStateOf(row.model) }
@@ -324,6 +329,27 @@ private fun ProviderCard(
             )
         }
 
+        row.id.signInUrl?.let { url ->
+            Text(
+                if (row.id == ProviderId.OPENCODE) {
+                    "JARVIS tries OpenCode first. Sign in there, create an API key, then paste it below once — " +
+                        "it is stored encrypted on this phone. Free-tier models only work inside the OpenCode app " +
+                        "itself, so JARVIS uses paid chat models with your Console key."
+                } else {
+                    "Sign in to ${row.id.displayName} in your browser, create an API key there, " +
+                        "then paste it below once — it is stored encrypted on this phone."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            GlowButton("Sign in to ${row.id.displayName}", subtle = true, onClick = {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (e: ActivityNotFoundException) {
+                }
+            })
+        }
+
         OutlinedTextField(
             value = keyInput,
             onValueChange = { keyInput = it },
@@ -352,7 +378,7 @@ private fun ProviderCard(
                 Text(
                     when (row.id) {
                         ProviderId.OPENROUTER -> "Models (comma-separated, tried in order)"
-                        ProviderId.GROQ -> "Models (comma-separated, tried in order)"
+                        ProviderId.GROQ, ProviderId.OPENCODE -> "Models (comma-separated, tried in order)"
                         ProviderId.OPENAI, ProviderId.MISTRAL, ProviderId.FREELLM -> "Model (required: enter the model you want to use)"
                         else -> "Model"
                     },

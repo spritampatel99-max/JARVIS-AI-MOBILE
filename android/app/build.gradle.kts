@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.jarvis.ai"
-        minSdk = 34          // Android 14: newer rules for services, alarms and launches can be relied on
+        minSdk = 30          // Android 11+: API 31-34 calls are SDK-guarded with fallbacks (lint NewApi clean at 30)
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-dev"

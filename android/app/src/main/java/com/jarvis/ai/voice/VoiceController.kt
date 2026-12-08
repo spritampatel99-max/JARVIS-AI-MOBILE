@@ -2,6 +2,7 @@ package com.jarvis.ai.voice
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -80,7 +81,7 @@ class VoiceController(context: Context, private val prefs: () -> UiPrefs, privat
      * session is ended with [cancelListening].
      */
     fun startListening(onFinal: (String) -> Unit, onNothing: (() -> Unit)? = null) {
-        val onDevice = SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+        val onDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) else false
         if (prefs().onDeviceSpeechOnly && !onDevice) {
             flow.update {
                 it.copy(message = "This phone has no on-device speech recogniser. Turn off \"On-device speech only\" in Prefs to use the phone's default one.")
@@ -98,7 +99,7 @@ class VoiceController(context: Context, private val prefs: () -> UiPrefs, privat
         this.onFinal = onFinal
         this.onNothing = onNothing
 
-        val created = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) else SpeechRecognizer.createSpeechRecognizer(appContext)
+        val created = if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) else SpeechRecognizer.createSpeechRecognizer(appContext)
         created.setRecognitionListener(listener)
         recognizer = created
 

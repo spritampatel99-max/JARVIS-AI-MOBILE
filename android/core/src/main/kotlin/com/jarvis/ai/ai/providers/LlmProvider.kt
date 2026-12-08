@@ -1,13 +1,15 @@
 package com.jarvis.ai.ai.providers
 
 /** The optional cloud providers. Local (on-device) models are not providers in this sense. */
-enum class ProviderId(val displayName: String) {
-    GEMINI("Gemini"),
-    GROQ("Groq"),
-    OPENROUTER("OpenRouter"),
-    OPENAI("OpenAI"),
-    ANTHROPIC("Claude"),
-    MISTRAL("Mistral"),
+enum class ProviderId(val displayName: String, val signInUrl: String? = null) {
+    /** OpenCode Console (Zen gateway): many providers' models behind one Bearer Console key. The default first choice. */
+    OPENCODE("OpenCode", "https://opencode.ai/console"),
+    GEMINI("Gemini", "https://aistudio.google.com/apikey"),
+    GROQ("Groq", "https://console.groq.com/keys"),
+    OPENROUTER("OpenRouter", "https://openrouter.ai/settings/keys"),
+    OPENAI("OpenAI", "https://platform.openai.com/api-keys"),
+    ANTHROPIC("Claude", "https://console.anthropic.com/settings/keys"),
+    MISTRAL("Mistral", "https://console.mistral.ai/api-keys"),
 
     /**
      * An OpenAI-compatible service at an https address the person types in (a FreeLLM-style gateway, for example).
@@ -18,7 +20,7 @@ enum class ProviderId(val displayName: String) {
 
     companion object {
         /** Starting order; the user can reorder it and any provider may be left unconfigured. */
-        val DEFAULT_ORDER: List<ProviderId> = listOf(GEMINI, GROQ, OPENROUTER, OPENAI, ANTHROPIC, MISTRAL, FREELLM)
+        val DEFAULT_ORDER: List<ProviderId> = listOf(OPENCODE, GEMINI, GROQ, OPENROUTER, OPENAI, ANTHROPIC, MISTRAL, FREELLM)
     }
 }
 
@@ -34,6 +36,9 @@ enum class ProviderId(val displayName: String) {
  *    2026-11-08), so one model being unavailable to a key does not stop the provider.
  *  - OpenRouter: `openrouter/free`, OpenRouter's router that picks a currently available free model.
  *  - Claude: from Anthropic's API reference.
+ *  - OpenCode: a pool of chat-completions models from the OpenCode Console/Zen model list
+ *    (checked 2026-12-08). Free-tier models there require the OpenCode client itself, so the
+ *    defaults are paid chat models that also work from other clients with a Console key.
  *  - FreeLLM / own endpoint: nothing is pre-filled, because no address of such a service was verified.
  *  - OpenAI and Mistral have no default on purpose: no current model name was verified, so those providers
  *    stay unconfigured until the user picks one (the Load models button lists what the key can use).
@@ -43,6 +48,7 @@ object ProviderDefaults {
     const val GROQ_MODELS = "llama-3.3-70b-versatile,openai/gpt-oss-20b,llama-3.1-8b-instant"
     const val OPENROUTER_MODELS = "openrouter/free"
     const val ANTHROPIC_MODEL = "claude-haiku-5-5"
+    const val OPENCODE_MODELS = "deepseek-v4.1-flash,glm-5.3-flash,kimi-k2.5"
 
     fun modelFor(id: ProviderId): String = when (id) {
         ProviderId.GEMINI -> GEMINI_MODEL
@@ -51,6 +57,7 @@ object ProviderDefaults {
         ProviderId.OPENAI -> ""
         ProviderId.ANTHROPIC -> ANTHROPIC_MODEL
         ProviderId.MISTRAL -> ""
+        ProviderId.OPENCODE -> OPENCODE_MODELS
         ProviderId.FREELLM -> ""
     }
 

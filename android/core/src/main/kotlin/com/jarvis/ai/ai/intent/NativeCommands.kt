@@ -66,7 +66,7 @@ object NativeCommands {
     }
 
     private fun single(text: String, clock: Clock): One? =
-        flashlight(text) ?: youtube(text) ?: camera(text) ?: timer(text) ?: media(text) ?: alarm(text, clock) ?: website(text) ?: deviceInfo(text) ?: onPhone(text) ?: time(text) ?: weather(text) ?: calls(text) ?: phone(text) ?: offline(text) ?: openApp(text)
+        flashlight(text) ?: youtube(text) ?: camera(text) ?: timer(text) ?: media(text) ?: alarm(text, clock) ?: website(text) ?: deviceInfo(text) ?: onPhone(text, clock) ?: time(text, clock) ?: weather(text) ?: calls(text) ?: phone(text) ?: offline(text) ?: openApp(text)
 
 
     // ---- built-in commands that work on the phone itself ------------------------------------------------------------------
@@ -75,9 +75,10 @@ object NativeCommands {
     // access check. Whole sentences only. Android does not let an app flip Wi-Fi, Bluetooth, airplane mode or mobile data, so those
     // phrases open the right Settings page and the tool says that is what it did.
 
-    private fun onPhone(text: String): One? =
+    private fun onPhone(text: String, clock: Clock): One? =
         calculator(text) ?: convertUnits(text) ?: randomPick(text) ?: brightness(text) ?: soundMode(text) ?: settingsPage(text)
             ?: dismissAlarm(text) ?: paymentMode(text) ?: routines(text) ?: maps(text) ?: countApps(text) ?: accessCheck(text) ?: clipboard(text)
+            ?: readClipboard(text) ?: productivity(text, clock)
 
     private val CALC_VERB = Regex("""^(?:calculate|compute|work out|solve|what(?:'s| is)|whats|how much is) (.{1,150})$""", RegexOption.IGNORE_CASE)
 
@@ -391,6 +392,129 @@ object NativeCommands {
         "tell", "give", "show", "me", "check", "get", "find", "fetch", "like", "outside", "here", "now", "weather", "temperature", "forecast",
     )
 
+    // ---- clipboard read + productivity: tasks, notes, reminders, today's overview ---------------------------
+
+    private val READ_CLIPBOARD = listOf(
+        Regex("""^(?:read|show) (?:my |the )?clipboard$""", RegexOption.IGNORE_CASE),
+        Regex("""^what(?:'s| is) (?:in|on) (?:my |the )?clipboard$""", RegexOption.IGNORE_CASE),
+    )
+
+    private fun readClipboard(text: String): One? =
+        if (READ_CLIPBOARD.any { it.matches(text) }) One.Step("read_clipboard", "Read the clipboard", JsonObject(emptyMap())) else null
+
+    private val ADD_TASK = Regex("""^(?:add|create|new) (?:a |an |the )?task(?: to |: )(.*)$""", RegexOption.IGNORE_CASE)
+    private val ADD_TASK_BARE = Regex("""^(?:add|create|new) (?:a |an |the )?task (.+)$""", RegexOption.IGNORE_CASE)
+    private val ADD_NOTE = listOf(
+        Regex("""^(?:add|save|make) (?:a |an )?(?:note)(?: that| saying)?[:,]?\s+(.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^note(?: that)?[:,]?\s+(.+)$""", RegexOption.IGNORE_CASE),
+    )
+    private val REMIND_IN = Regex("""^remind me (?:to )?(.+?)\s+in\s+(\d{1,3})\s+(minutes?|hours?)$""", RegexOption.IGNORE_CASE)
+    private val REMIND_TOMORROW = Regex("""^remind me tomorrow at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+to\s+(.+)$""", RegexOption.IGNORE_CASE)
+    private val REMIND_AT = Regex("""^remind me (?:to )?(.+?)\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$""", RegexOption.IGNORE_CASE)
+    private val DAILY_OVERVIEW = listOf(
+        Regex("""^(?:show|read|tell me|give me)(?: my |the )?(?:daily overview|today(?:'s)? (?:overview|plan))$""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:daily overview|today(?:'s)? overview)$""", RegexOption.IGNORE_CASE),
+        Regex("""^what(?:'s| is) my (?:daily overview|today(?:'s)? (?:plan|overview|tasks))$""", RegexOption.IGNORE_CASE),
+    )
+
+    private fun hour24(hourText: String, ampm: String?): Int? {
+        val h = hourText.toIntOrNull() ?: return null
+        return when (ampm?.lowercase(Locale.ROOT)) {
+            null -> h.takeIf { it in 0..23 }
+            "am" -> if (h in 1..12) h % 12 else null
+            "pm" -> if (h in 1..12) h % 12 + 12 else null
+            else -> null
+        }
+    }
+
+    private fun productivity(text: String, clock: Clock): One? =
+        remind(text, clock) ?: addTask(text, clock) ?: addNote(text) ?: dailyOverview(text)
+
+    private fun addTask(text: String, clock: Clock): One? {
+        val raw = (ADD_TASK.matchEntire(text) ?: ADD_TASK_BARE.matchEntire(text))?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        var title = raw
+        var due: String? = null
+        when {
+            title.endsWith(" tomorrow", ignoreCase = true) -> {
+                due = LocalDate.now(clock).plusDays(1).toString()
+                title = title.dropLast(9).trim()
+            }
+            title.endsWith(" today", ignoreCase = true) -> {
+                due = LocalDate.now(clock).toString()
+                title = title.dropLast(6).trim()
+            }
+        }
+        if (title.isEmpty()) return null
+        val params = buildJsonObject {
+            put("title", title)
+            due?.let { put("due_date", it) }
+        }
+        return One.Step("add_task", "Add the task \"$title\" to the planner", params)
+    }
+
+    private fun addNote(text: String): One? {
+        val note = ADD_NOTE.firstNotNullOfOrNull { it.matchEntire(text)?.groupValues?.get(1) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return One.Step("add_note", "Save a note in the planner", buildJsonObject { put("text", note) })
+    }
+
+    private fun remind(text: String, clock: Clock): One? {
+        REMIND_IN.matchEntire(text)?.let { m ->
+            val amount = m.groupValues[2].toLongOrNull() ?: return null
+            val target = if (m.groupValues[3].startsWith("hour", ignoreCase = true)) {
+                ZonedDateTime.now(clock).plusHours(amount)
+            } else {
+                ZonedDateTime.now(clock).plusMinutes(amount)
+            }
+            return One.Step(
+                "add_reminder",
+                "Remind you \"${m.groupValues[1].trim().take(60)}\"",
+                buildJsonObject {
+                    put("text", m.groupValues[1].trim())
+                    put("hour", target.hour)
+                    put("minute", target.minute)
+                    put("date", target.toLocalDate().toString())
+                },
+            )
+        }
+        REMIND_TOMORROW.matchEntire(text)?.let { m ->
+            val hour = hour24(m.groupValues[1], m.groupValues[3].takeIf { it.isNotEmpty() }) ?: return null
+            val minute = m.groupValues[2].toIntOrNull() ?: 0
+            if (minute !in 0..59) return null
+            return One.Step(
+                "add_reminder",
+                "Remind you tomorrow at %02d:%02d".format(Locale.ROOT, hour, minute),
+                buildJsonObject {
+                    put("text", m.groupValues[4].trim())
+                    put("hour", hour)
+                    put("minute", minute)
+                    put("date", LocalDate.now(clock).plusDays(1).toString())
+                },
+            )
+        }
+        REMIND_AT.matchEntire(text)?.let { m ->
+            val hour = hour24(m.groupValues[2], m.groupValues[4].takeIf { it.isNotEmpty() }) ?: return null
+            val minute = m.groupValues[3].toIntOrNull() ?: 0
+            if (minute !in 0..59) return null
+            return One.Step(
+                "add_reminder",
+                "Remind you at %02d:%02d".format(Locale.ROOT, hour, minute),
+                buildJsonObject {
+                    put("text", m.groupValues[1].trim())
+                    put("hour", hour)
+                    put("minute", minute)
+                },
+            )
+        }
+        return null
+    }
+
+    private fun dailyOverview(text: String): One? =
+        if (DAILY_OVERVIEW.any { it.matches(text) }) {
+            One.Step("daily_overview", "Read today's overview from the planner", JsonObject(emptyMap()))
+        } else {
+            null
+        }
+
     private fun weather(text: String): One? {
         val tomorrow = Regex("""\btomorrow\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
         val named = (WEATHER_IN.matchEntire(text) ?: CITY_WEATHER.matchEntire(text))?.groupValues?.get(1)?.trim()
@@ -671,6 +795,10 @@ object NativeCommands {
         ),
         Regex("""^how much (?:battery|storage)(?: space)?(?: do i have| is left| is free| left| do i have left)?$""", RegexOption.IGNORE_CASE),
         Regex("""^(?:check|show|show me|tell me) (?:my |the )?(?:battery|storage|phone status|device info|phone info)$""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:how much ram(?: do i have| is free| is available| left)?|ram (?:free|available|left|usage))$""", RegexOption.IGNORE_CASE),
+        Regex("""^battery health$""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:how long has (?:my |the )?(?:phone|device) been on|uptime)$""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:what (?:android version|phone model|device model|phone is this)|phone model|android version)$""", RegexOption.IGNORE_CASE),
     )
 
     private fun deviceInfo(text: String): One? =
@@ -761,12 +889,93 @@ object NativeCommands {
         Regex("""^date today$""", RegexOption.IGNORE_CASE),
     )
 
-    private fun time(text: String): One? =
-        if (TIME_PATTERNS.any { it.matches(text) }) {
+    private fun time(text: String, clock: Clock): One? {
+        worldClock(text)?.let { return it }
+        daysUntil(text, clock)?.let { return it }
+        return if (TIME_PATTERNS.any { it.matches(text) }) {
             One.Step("get_time", "Read the time and date", JsonObject(emptyMap()))
         } else {
             null
         }
+    }
+
+    private val WORLD_CLOCK = Regex("""^(?:what(?:'s| is) the time in|what time is it in|current time in|time in) (.+)$""", RegexOption.IGNORE_CASE)
+
+    private val CITY_ZONES = mapOf(
+        "utc" to "UTC", "gmt" to "GMT", "india" to "Asia/Kolkata", "delhi" to "Asia/Kolkata",
+        "mumbai" to "Asia/Kolkata", "kolkata" to "Asia/Kolkata", "chennai" to "Asia/Kolkata",
+        "bengaluru" to "Asia/Kolkata", "bangalore" to "Asia/Kolkata", "hyderabad" to "Asia/Kolkata",
+        "dubai" to "Asia/Dubai", "london" to "Europe/London", "united kingdom" to "Europe/London",
+        "paris" to "Europe/Paris", "berlin" to "Europe/Berlin", "moscow" to "Europe/Moscow",
+        "new york" to "America/New_York", "los angeles" to "America/Los_Angeles",
+        "chicago" to "America/Chicago", "toronto" to "America/Toronto",
+        "sydney" to "Australia/Sydney", "australia" to "Australia/Sydney", "auckland" to "Pacific/Auckland",
+        "tokyo" to "Asia/Tokyo", "japan" to "Asia/Tokyo", "seoul" to "Asia/Seoul",
+        "singapore" to "Asia/Singapore", "bangkok" to "Asia/Bangkok", "hong kong" to "Asia/Hong_Kong",
+        "beijing" to "Asia/Shanghai", "jakarta" to "Asia/Jakarta", "manila" to "Asia/Manila",
+        "dhaka" to "Asia/Dhaka", "karachi" to "Asia/Karachi", "kathmandu" to "Asia/Kathmandu",
+        "riyadh" to "Asia/Riyadh", "cairo" to "Africa/Cairo",
+    )
+
+    private fun worldClock(text: String): One? {
+        val city = WORLD_CLOCK.matchEntire(text)?.groupValues?.get(1)?.trim()?.lowercase(Locale.ROOT) ?: return null
+        val zone = CITY_ZONES[city] ?: return null
+        return One.Step("get_time", "Read the time in $city", buildJsonObject { put("zone", zone) })
+    }
+
+    private val DAYS_UNTIL = listOf(
+        Regex("""^how many days (?:until|to|left until|are left until) (.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^days until (.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^how long (?:until|to) (.+)$""", RegexOption.IGNORE_CASE),
+    )
+
+    private val MONTHS = mapOf(
+        "january" to 1, "jan" to 1, "february" to 2, "feb" to 2, "march" to 3, "mar" to 3,
+        "april" to 4, "apr" to 4, "may" to 5, "june" to 6, "jun" to 6,
+        "july" to 7, "jul" to 7, "august" to 8, "aug" to 8, "september" to 9, "sept" to 9, "sep" to 9,
+        "october" to 10, "oct" to 10, "november" to 11, "nov" to 11, "december" to 12, "dec" to 12,
+    )
+
+    private val DAY_MONTH = Regex("""^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?$""", RegexOption.IGNORE_CASE)
+    private val MONTH_DAY = Regex("""^([a-z]+) (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?$""", RegexOption.IGNORE_CASE)
+
+    private fun daysUntil(text: String, clock: Clock): One? {
+        val rest = DAYS_UNTIL.firstNotNullOfOrNull { it.matchEntire(text)?.groupValues?.get(1) }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val today = LocalDate.now(clock)
+        val target: LocalDate = when (rest.lowercase(Locale.ROOT)) {
+            "today" -> today
+            "tomorrow" -> today.plusDays(1)
+            else -> {
+                val lower = rest.lowercase(Locale.ROOT)
+                val dm = DAY_MONTH.matchEntire(lower)
+                val day: Int
+                val month: Int
+                val yearText: String?
+                if (dm != null) {
+                    day = dm.groupValues[1].toInt()
+                    month = MONTHS[dm.groupValues[2]] ?: return null
+                    yearText = dm.groupValues[3].takeIf { it.isNotEmpty() }
+                } else {
+                    val md = MONTH_DAY.matchEntire(lower) ?: return null
+                    month = MONTHS[md.groupValues[1]] ?: return null
+                    day = md.groupValues[2].toInt()
+                    yearText = md.groupValues[3].takeIf { it.isNotEmpty() }
+                }
+                val year = yearText?.toIntOrNull() ?: today.year
+                val candidate = try {
+                    LocalDate.of(year, month, day)
+                } catch (e: RuntimeException) {
+                    return null
+                }
+                if (yearText == null && candidate.isBefore(today)) candidate.plusYears(1) else candidate
+            }
+        }
+        return One.Step(
+            "days_until",
+            "Count the days until $rest",
+            buildJsonObject { put("date", target.toString()); put("label", rest) },
+        )
+    }
 
     // ---- offline library ---------------------------------------------------------------------------------------------
     //
@@ -1050,7 +1259,29 @@ object NativeCommands {
         Regex("""^(?:turn down|lower|reduce|decrease) (?:the |my )?(?:volume|sound|music)$""", RegexOption.IGNORE_CASE) to "volume_down",
     )
 
+    private val VOLUME_SET_STREAM = Regex("""^(?:set|turn|bring|put) (?:the |my )?(media|music|ring|ringtone|notification|alarm) volume to (\d{1,3})(?:\s*(?:%|percent))?$""", RegexOption.IGNORE_CASE)
+    private val VOLUME_SET_PLAIN = Regex("""^set (?:the |my )?volume to (\d{1,3})(?:\s*(?:%|percent))?$""", RegexOption.IGNORE_CASE)
+
+    private fun setVolume(text: String): One? {
+        val streamMatch = VOLUME_SET_STREAM.matchEntire(text)
+        val streamWord = streamMatch?.groupValues?.get(1)?.lowercase(Locale.ROOT)
+        val percentText = streamMatch?.groupValues?.get(2) ?: VOLUME_SET_PLAIN.matchEntire(text)?.groupValues?.get(1) ?: return null
+        val percent = percentText.toIntOrNull()?.takeIf { it in 0..100 } ?: return null
+        val stream = when (streamWord) {
+            "ring", "ringtone" -> "ring"
+            "notification" -> "notification"
+            "alarm" -> "alarm"
+            else -> "media"
+        }
+        return One.Step(
+            "set_volume",
+            "Set $stream volume to $percent%",
+            buildJsonObject { put("stream", stream); put("percent", percent) },
+        )
+    }
+
     private fun media(text: String): One? {
+        setVolume(text)?.let { return it }
         for ((p, action) in MEDIA_PATTERNS) {
             if (p.matches(text)) return One.Step("media_control", "Media: ${action.replace('_', ' ')}", buildJsonObject { put("action", action) })
         }

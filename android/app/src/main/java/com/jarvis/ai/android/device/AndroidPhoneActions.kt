@@ -14,6 +14,9 @@ import com.jarvis.ai.ai.tools.builtin.LaunchResult
 import com.jarvis.ai.ai.tools.builtin.MediaAction
 import com.jarvis.ai.ai.tools.builtin.MediaKeys
 import com.jarvis.ai.ai.tools.builtin.MediaResult
+import com.jarvis.ai.ai.tools.builtin.VolumePort
+import com.jarvis.ai.ai.tools.builtin.VolumeSetResult
+import com.jarvis.ai.ai.tools.builtin.VolumeStream
 import com.jarvis.ai.ai.tools.builtin.MessageHandoff
 import com.jarvis.ai.ai.tools.builtin.MessagingPort
 import com.jarvis.ai.ai.tools.builtin.TimerLauncher
@@ -157,5 +160,34 @@ class AndroidMediaKeys(context: Context) : MediaKeys {
         val before = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
         repeat(steps) { manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, if (it == steps - 1) AudioManager.FLAG_SHOW_UI else 0) }
         return MediaResult.Volume(before, manager.getStreamVolume(AudioManager.STREAM_MUSIC), manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+    }
+}
+
+/** Sets a volume stream to a percentage of its maximum, and reads the levels back from Android. */
+class AndroidVolumePort(context: Context) : VolumePort {
+
+    private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
+
+    override fun setPercent(stream: VolumeStream, percent: Int): VolumeSetResult {
+        val manager = audio ?: return VolumeSetResult.Failed("The audio service is not available on this phone.")
+        val which = when (stream) {
+            VolumeStream.MEDIA -> AudioManager.STREAM_MUSIC
+            VolumeStream.RING -> AudioManager.STREAM_RING
+            VolumeStream.NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
+            VolumeStream.ALARM -> AudioManager.STREAM_ALARM
+        }
+        return try {
+            val max = manager.getStreamMaxVolume(which)
+            if (max <= 0) {
+                VolumeSetResult.Failed("Android reports no volume levels for ${stream.label.lowercase()}.")
+            } else {
+                val before = manager.getStreamVolume(which)
+                val target = (percent.coerceIn(0, 100) * max + 50) / 100
+                manager.setStreamVolume(which, target, AudioManager.FLAG_SHOW_UI)
+                VolumeSetResult.Done(before, manager.getStreamVolume(which), max)
+            }
+        } catch (e: SecurityException) {
+            VolumeSetResult.Failed("Android blocked the volume change (${e.javaClass.simpleName}).")
+        }
     }
 }

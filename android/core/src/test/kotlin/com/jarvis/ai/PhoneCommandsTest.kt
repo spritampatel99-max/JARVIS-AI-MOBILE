@@ -15,6 +15,8 @@ import com.jarvis.ai.ai.tools.builtin.Calculator
 import com.jarvis.ai.ai.tools.builtin.CheckAccessTool
 import com.jarvis.ai.ai.tools.builtin.ConvertUnitsTool
 import com.jarvis.ai.ai.tools.builtin.CopyToClipboardTool
+import com.jarvis.ai.ai.tools.builtin.DaysUntilTool
+import com.jarvis.ai.ai.tools.builtin.ReadClipboardTool
 import com.jarvis.ai.ai.tools.builtin.CountAppsTool
 import com.jarvis.ai.ai.tools.builtin.DismissAlarmTool
 import com.jarvis.ai.ai.tools.builtin.InstalledApp
@@ -23,6 +25,8 @@ import com.jarvis.ai.ai.tools.builtin.OpenMapsTool
 import com.jarvis.ai.ai.tools.builtin.OpenSettingsTool
 import com.jarvis.ai.ai.tools.builtin.PhoneSettingsPort
 import com.jarvis.ai.ai.tools.builtin.RandomPickTool
+import com.jarvis.ai.ai.tools.builtin.SetVolumeTool
+import com.jarvis.ai.ai.tools.builtin.TimeTool
 import com.jarvis.ai.ai.tools.builtin.SetBrightnessTool
 import com.jarvis.ai.ai.tools.builtin.SetSoundModeTool
 import com.jarvis.ai.ai.tools.builtin.SettingsPage
@@ -30,6 +34,12 @@ import com.jarvis.ai.ai.tools.builtin.SoundMode
 import com.jarvis.ai.ai.tools.builtin.SoundResult
 import com.jarvis.ai.ai.tools.builtin.UnitConverter
 import com.jarvis.ai.ai.tools.builtin.UrlOpener
+import com.jarvis.ai.ai.tools.builtin.VolumePort
+import com.jarvis.ai.ai.tools.builtin.VolumeSetResult
+import com.jarvis.ai.ai.tools.builtin.VolumeStream
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +95,115 @@ class PhoneCommandsTest {
         assertFalse(Calculator.looksLikeSum("2024"))
         assertFalse(Calculator.looksLikeSum("hello 5"))
         assertTrue(Calculator.looksLikeSum("5 plus 5"))
+    }
+
+    // ---- productivity (tasks, notes, reminders, overview) ------------------------------------------------------------------
+
+    @Test
+    fun productivityPhrasesRunThePlannerTools() {
+        assertEquals("add_task", tool("add a task to buy milk"))
+        assertEquals("buy milk", arg("add a task to buy milk", "title"))
+        assertEquals("add_task", tool("new task call the bank"))
+        assertEquals("call the bank", arg("new task call the bank", "title"))
+        assertEquals("buy milk", arg("add a task to buy milk tomorrow", "title"))
+        assertEquals(java.time.LocalDate.now().plusDays(1).toString(), arg("add a task to buy milk tomorrow", "due_date"))
+        assertNull(tool("add a task"))
+        assertEquals("add_note", tool("add a note that the car is red"))
+        assertEquals("the car is red", arg("add a note that the car is red", "text"))
+        assertEquals("add_note", tool("note that the car is red"))
+        assertEquals("daily_overview", tool("show my daily overview"))
+        assertEquals("daily_overview", tool("daily overview"))
+        assertEquals("daily_overview", tool("what is my daily overview"))
+    }
+
+    @Test
+    fun reminderPhrasesParseHourMinuteAndDate() {
+        assertEquals("add_reminder", tool("remind me to call mom at 9 am"))
+        assertEquals("call mom", arg("remind me to call mom at 9 am", "text"))
+        assertEquals("9", arg("remind me to call mom at 9 am", "hour"))
+        assertEquals("0", arg("remind me to call mom at 9 am", "minute"))
+        assertEquals("21", arg("remind me to call mom at 9 pm", "hour"))
+        assertEquals("30", arg("remind me to call mom at 21:30", "minute"))
+        assertEquals("add_reminder", tool("remind me tomorrow at 9 am to call mom"))
+        assertEquals(java.time.LocalDate.now().plusDays(1).toString(), arg("remind me tomorrow at 9 am to call mom", "date"))
+        assertEquals("add_reminder", tool("remind me to stretch in 20 minutes"))
+        assertEquals("stretch", arg("remind me to stretch in 20 minutes", "text"))
+        assertNull(tool("remind me"))
+        assertNull(tool("remind me to call mom at 25 am"))
+    }
+
+    @Test
+    fun volumeAndClipboardPhrasesRunTheirTools() {
+        assertEquals("set_volume", tool("set volume to 40"))
+        assertEquals("media", arg("set volume to 40", "stream"))
+        assertEquals("40", arg("set volume to 40", "percent"))
+        assertEquals("ring", arg("set ring volume to 30%", "stream"))
+        assertEquals("30", arg("set ring volume to 30%", "percent"))
+        assertNull(tool("set volume to 140"))
+        assertEquals("media_control", tool("volume up"))
+        assertEquals("read_clipboard", tool("read my clipboard"))
+        assertEquals("read_clipboard", tool("what is on my clipboard"))
+        assertEquals("get_device_info", tool("how much ram do i have"))
+        assertEquals("get_device_info", tool("battery health"))
+    }
+
+    @Test
+    fun worldClockAndDaysUntilPhrases() {
+        assertEquals("get_time", tool("what time is it in Tokyo"))
+        assertEquals("Asia/Tokyo", arg("what time is it in Tokyo", "zone"))
+        assertNull(tool("what time is it in Atlantis"))
+
+        val clock = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("UTC"))
+        fun stepAt(text: String) = (NativeCommands.match(text, clock) as? NativeCommands.Match.Run)?.steps?.singleOrNull()
+        val until = stepAt("how many days until 25 December")
+        assertEquals("days_until", until?.tool)
+        assertEquals("2026-12-25", until?.parameters?.get("date")?.jsonPrimitive?.content)
+        val past = stepAt("how many days until 1 January")
+        assertEquals("2027-01-01", past?.parameters?.get("date")?.jsonPrimitive?.content)
+        assertEquals("days_until", stepAt("days until tomorrow")?.tool)
+    }
+
+    @Test
+    fun setVolumeToolReportsAndroidLevels() = runTest {
+        val fake = object : VolumePort {
+            var gotStream: VolumeStream? = null
+            var gotPercent: Int? = null
+            override fun setPercent(stream: VolumeStream, percent: Int): VolumeSetResult {
+                gotStream = stream
+                gotPercent = percent
+                return VolumeSetResult.Done(before = 5, after = 12, max = 25)
+            }
+        }
+        val ok = assertIs<ToolResult.Success>(SetVolumeTool(fake).execute(args("stream" to "ring", "percent" to 50)))
+        assertEquals(VolumeStream.RING, fake.gotStream)
+        assertEquals(50, fake.gotPercent)
+        assertTrue(ok.message.contains("48%"), ok.message)
+        assertEquals("48", ok.data["volume_percent"])
+    }
+
+    @Test
+    fun daysUntilToolCountsFromTheClock() = runTest {
+        val clock = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("UTC"))
+        val text = assertIs<ToolResult.Success>(DaysUntilTool(clock).execute(args("date" to "2026-12-25", "label" to "Christmas"))).message
+        assertTrue(text.contains("17 days until Christmas"), text)
+    }
+
+    @Test
+    fun timeToolWithZoneReportsThatZone() = runTest {
+        val clock = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("UTC"))
+        val text = assertIs<ToolResult.Success>(TimeTool(clock).execute(args("zone" to "Asia/Tokyo"))).message
+        assertTrue(text.contains("in Asia/Tokyo"), text)
+        assertTrue(text.contains("1:00 PM"), text)
+        assertIs<ToolResult.Failure>(TimeTool(clock).execute(args("zone" to "Atlantis/Nowhere")))
+    }
+
+    @Test
+    fun readClipboardToolReportsAndRefuses() = runTest {
+        val settings = FakeSettings().apply { clipboard = "hello jarvis" }
+        val ok = assertIs<ToolResult.Success>(ReadClipboardTool(settings).execute(args()))
+        assertTrue(ok.message.contains("hello jarvis"), ok.message)
+        val empty = assertIs<ToolResult.Failure>(ReadClipboardTool(FakeSettings()).execute(args()))
+        assertTrue(empty.error.message.contains("empty"), empty.error.message)
     }
 
     // ---- unit converter --------------------------------------------------------------------------------------------------
@@ -256,6 +375,7 @@ class PhoneCommandsTest {
             if (clipboardWorks) clipboard = text
             return clipboardWorks
         }
+        override fun readClipboard(): String? = clipboard
     }
 
     private fun args(vararg pairs: Pair<String, Any>) = ToolArgs(mapOf(*pairs))

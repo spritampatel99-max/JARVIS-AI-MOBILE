@@ -1,5 +1,6 @@
 package com.jarvis.ai.android.device
 
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -13,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -195,6 +197,8 @@ class AndroidDeviceInfoReader(private val context: Context) : DeviceInfoReader {
             status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         }
 
+        val memoryInfo = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+            ?.let { am -> ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) } }
         val dataDir = Environment.getDataDirectory().path
         val stat = StatFs(dataDir)
 
@@ -208,6 +212,18 @@ class AndroidDeviceInfoReader(private val context: Context) : DeviceInfoReader {
             network = describeNetwork(),
             storageFreeBytes = stat.availableBytes,
             storageTotalBytes = stat.totalBytes,
+            batteryHealth = when (battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)) {
+                BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+                BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheating"
+                BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
+                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
+                BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
+                BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
+                else -> null
+            },
+            ramTotalBytes = memoryInfo?.totalMem?.takeIf { it > 0 },
+            ramAvailableBytes = memoryInfo?.availMem?.takeIf { it >= 0 },
+            uptimeMs = SystemClock.elapsedRealtime().takeIf { it > 0 },
         )
     }
 

@@ -12,6 +12,7 @@ import com.jarvis.ai.ai.tools.Verification
 import com.jarvis.ai.ai.tools.WebLinks
 import com.jarvis.ai.core.security.Risk
 import java.time.Clock
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -30,6 +31,7 @@ object BuiltinTools {
             CalculateTool(),
             ConvertUnitsTool(),
             RandomPickTool(),
+            DaysUntilTool(clock),
             OpenMapsTool(ports.urls),
         ) + listOfNotNull(
             ports.settings?.let { SetBrightnessTool(it) },
@@ -38,11 +40,13 @@ object BuiltinTools {
             ports.settings?.let { DismissAlarmTool(it) },
             ports.settings?.let { PaymentModeTool(it) },
             ports.settings?.let { CopyToClipboardTool(it) },
+            ports.settings?.let { ReadClipboardTool(it) },
             ports.apps?.let { CountAppsTool(it) },
             ports.access?.let { CheckAccessTool(it) },
             ports.apps?.let { OpenAppTool(it) },
             ports.timers?.let { SetTimerTool(it) },
             ports.media?.let { MediaControlTool(it) },
+            ports.volume?.let { SetVolumeTool(it) },
             ports.email?.let { ComposeEmailTool(it) },
             ports.camera?.let { OpenCameraTool(it) },
         ) + ports.messaging?.let { listOf(SendSmsTool(ports.contacts, it), SendWhatsAppTool(ports.contacts, it, ports.whatsappSender)) }.orEmpty()
@@ -221,7 +225,7 @@ class OpenYoutubeTool(private val urls: UrlOpener) : Tool {
 class DeviceInfoTool(private val reader: DeviceInfoReader) : Tool {
     override val spec = ToolSpec(
         name = "get_device_info",
-        description = "Read battery level and charging state, phone model, Android version, network status and free storage.",
+        description = "Read battery level and charging state, phone model, Android version, network status, free storage and RAM, battery health and how long the phone has been on.",
         params = emptyList(),
         risk = Risk.LOW,
         resultFormat = "CONFIRMED: values read directly from Android; unavailable values are omitted.",
@@ -257,28 +261,66 @@ class DeviceInfoTool(private val reader: DeviceInfoReader) : Tool {
             parts += "Storage: ${gb(info.storageFreeBytes)} free of ${gb(info.storageTotalBytes)}"
             data["storage_free_bytes"] = info.storageFreeBytes.toString()
         }
+        if (info.ramTotalBytes != null && info.ramAvailableBytes != null) {
+            parts += "RAM: ${gb(info.ramAvailableBytes)} free of ${gb(info.ramTotalBytes)}"
+            data["ram_free_bytes"] = info.ramAvailableBytes.toString()
+            data["ram_total_bytes"] = info.ramTotalBytes.toString()
+        }
+        info.batteryHealth?.let {
+            parts += "Battery health: $it"
+            data["battery_health"] = it
+        }
+        info.uptimeMs?.let { ms ->
+            parts += "Phone has been on for ${formatUptime(ms)}"
+            data["uptime_ms"] = ms.toString()
+        }
         return ToolResult.Success(parts.joinToString(". ") + ".", Verification.CONFIRMED, data)
     }
 
     private fun gb(bytes: Long): String = String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0)
+
+    private fun formatUptime(ms: Long): String {
+        val totalMinutes = ms / 60_000
+        val days = totalMinutes / (24 * 60)
+        val hours = (totalMinutes / 60) % 24
+        val minutes = totalMinutes % 60
+        val bits = mutableListOf<String>()
+        if (days > 0) bits += "$days day${if (days == 1L) "" else "s"}"
+        if (hours > 0) bits += "$hours hour${if (hours == 1L) "" else "s"}"
+        if (minutes > 0 || bits.isEmpty()) bits += "$minutes minute${if (minutes == 1L) "" else "s"}"
+        return bits.joinToString(" ")
+    }
 }
 
 /** Tells the time and date from the phone's own clock, so the question is answered at once, offline, without an AI call. */
 class TimeTool(private val clock: Clock) : Tool {
     override val spec = ToolSpec(
         name = "get_time",
-        description = "Tell the current time and today's date from the phone's clock. Use it for \"what time is it\" and \"what is the date\".",
-        params = emptyList(),
+        description = "Tell the current time and today's date from the phone's clock. Use it for \"what time is it\" and \"what is the date\"; pass zone for the time in another place.",
+        params = listOf(
+            ParamSpec("zone", ParamType.STRING, "Optional IANA time zone id, for example Asia/Tokyo or America/New_York; omit for this phone's zone", required = false, maxLength = 40),
+        ),
         risk = Risk.LOW,
         resultFormat = "CONFIRMED: the time and date read from the phone's clock, as one sentence.",
     )
 
-    override fun describe(args: ToolArgs): String = "Read the time and date"
+    override fun describe(args: ToolArgs): String {
+        val zone = args.stringOrNull("zone")?.trim()?.takeIf { it.isNotEmpty() }
+        return if (zone == null) "Read the time and date" else "Read the time in $zone"
+    }
 
     override suspend fun execute(args: ToolArgs): ToolResult {
-        val now = ZonedDateTime.now(clock)
+        val requested = args.stringOrNull("zone")?.trim()?.takeIf { it.isNotEmpty() }
+        val zoneId = try {
+            requested?.let { ZoneId.of(it) }
+        } catch (e: RuntimeException) {
+            return ToolResult.Failure(ToolError.InvalidArguments("Unknown time zone \"$requested\"."))
+        }
+        val now = ZonedDateTime.now(if (zoneId == null) clock else clock.withZone(zoneId))
         val time = now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH))
         val date = now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH))
-        return ToolResult.Success("It is $time on $date.", Verification.CONFIRMED, answer = true)
+        val where = if (requested != null) " in $requested" else ""
+        val data = if (requested != null) mapOf("zone" to requested) else emptyMap()
+        return ToolResult.Success("It is $time$where on $date.", Verification.CONFIRMED, data, answer = true)
     }
 }

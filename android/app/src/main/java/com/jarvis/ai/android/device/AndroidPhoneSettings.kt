@@ -168,6 +168,14 @@ class AndroidPhoneSettings(context: Context, private val foreground: ForegroundT
         false
     }
 
+    override fun readClipboard(): String? = try {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
+        val clip = clipboard.primaryClip ?: return null
+        if (clip.itemCount == 0) null else clip.getItemAt(0)?.coerceToText(context)?.toString()
+    } catch (e: RuntimeException) {
+        null
+    }
+
     private companion object {
         const val MAX_LEVEL = 255
     }

@@ -107,3 +107,36 @@ class MediaControlTool(private val media: MediaKeys) : Tool {
         const val MAX_STEPS = 5
     }
 }
+
+class SetVolumeTool(private val volume: VolumePort) : Tool {
+    override val spec = ToolSpec(
+        name = "set_volume",
+        description = "Set a volume stream (media, ringtone, notifications or alarms) to a percentage of its maximum.",
+        params = listOf(
+            ParamSpec("stream", ParamType.ENUM, "Which volume", enumValues = VolumeStream.entries.map { it.wire }),
+            ParamSpec("percent", ParamType.INT, "Percentage of the maximum, 0 to 100", min = 0, max = 100),
+        ),
+        risk = Risk.LOW,
+        timeoutMs = 5_000L,
+        resultFormat = "CONFIRMED: the levels Android reported before and after.",
+    )
+
+    override fun describe(args: ToolArgs): String = "Set ${args.string("stream")} volume to ${args.int("percent")}%"
+
+    override suspend fun execute(args: ToolArgs): ToolResult {
+        val stream = VolumeStream.fromWire(args.string("stream"))
+            ?: return ToolResult.Failure(ToolError.InvalidArguments("Unknown volume stream."))
+        val percent = args.int("percent").coerceIn(0, 100)
+        return when (val result = volume.setPercent(stream, percent)) {
+            is VolumeSetResult.Done -> {
+                val pct = if (result.max > 0) (result.after * 100 + result.max / 2) / result.max else percent
+                ToolResult.Success(
+                    "${stream.label} volume is now $pct% (level ${result.after} of ${result.max}, was ${result.before}), as reported by Android.",
+                    Verification.CONFIRMED,
+                    mapOf("volume_percent" to pct.toString()),
+                )
+            }
+            is VolumeSetResult.Failed -> ToolResult.Failure(ToolError.Failed(result.reason))
+        }
+    }
+}

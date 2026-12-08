@@ -95,6 +95,9 @@ interface PhoneSettingsPort {
     /** Puts [text] on the clipboard. @return false when Android refused. */
     fun copyToClipboard(text: String): Boolean
 
+    /** The clipboard text, or null when it is empty or Android will not let this app read it right now. */
+    fun readClipboard(): String? = null
+
     /**
      * Turns off everything of JARVIS that reads or draws over other apps' screens, so a payment or banking app that refuses to run next to
      * them can be used. Cannot be undone from here: Android only lets the person switch the accessibility service back on.
@@ -305,6 +308,31 @@ class CopyToClipboardTool(private val settings: PhoneSettingsPort) : Tool {
         } else {
             ToolResult.Failure(ToolError.Failed("Android did not let me use the clipboard just now."))
         }
+    }
+}
+
+class ReadClipboardTool(private val settings: PhoneSettingsPort) : Tool {
+    override val spec = ToolSpec(
+        name = "read_clipboard",
+        description = "Read what is on the phone's clipboard right now.",
+        params = emptyList(),
+        risk = Risk.LOW,
+        timeoutMs = 5_000L,
+        resultFormat = "CONFIRMED: the clipboard text as Android reports it; private, never stored or sent to a model.",
+    )
+
+    override fun describe(args: ToolArgs): String = "Read the clipboard"
+
+    override suspend fun execute(args: ToolArgs): ToolResult {
+        val text = settings.readClipboard()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ToolResult.Failure(
+                ToolError.Unavailable(
+                    "The clipboard is empty, or Android did not let me read it just now. " +
+                        "Apps can only read the clipboard while they are on screen.",
+                ),
+            )
+        val shown = if (text.length > 500) text.take(500) + "…" else text
+        return ToolResult.Success("Clipboard: $shown", Verification.CONFIRMED, answer = true, private = true)
     }
 }
 

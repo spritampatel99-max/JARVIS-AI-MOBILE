@@ -56,6 +56,11 @@ data class DeviceInfo(
     val network: String,
     val storageFreeBytes: Long?,
     val storageTotalBytes: Long?,
+    /** Battery health in Android's words ("Good", "Overheating", …), null when not reported. */
+    val batteryHealth: String? = null,
+    val ramTotalBytes: Long? = null,
+    val ramAvailableBytes: Long? = null,
+    val uptimeMs: Long? = null,
 )
 
 interface DeviceInfoReader {
@@ -77,6 +82,7 @@ class DevicePorts(
     val messaging: MessagingPort? = null,
     val timers: TimerLauncher? = null,
     val media: MediaKeys? = null,
+    val volume: VolumePort? = null,
     val email: EmailPort? = null,
     val camera: CameraLauncher? = null,
     /** Lets a WhatsApp message be sent hands-free. Absent, or [WhatsAppSender.enabled] false, the person presses Send. */

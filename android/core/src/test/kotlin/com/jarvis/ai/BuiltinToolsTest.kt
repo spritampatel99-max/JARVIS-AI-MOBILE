@@ -213,7 +213,10 @@ class BuiltinToolsTest {
 
     @Test
     fun deviceInfoReportsOnlyWhatWasRead() = runTest {
-        val full = DeviceInfo(82, true, "Google", "Pixel 7", "14", 34, "Wi-Fi", 45_200_000_000L, 128_000_000_000L)
+        val full = DeviceInfo(
+            82, true, "Google", "Pixel 7", "14", 34, "Wi-Fi", 45_200_000_000L, 128_000_000_000L,
+            batteryHealth = "Good", ramTotalBytes = 6_000_000_000L, ramAvailableBytes = 2_500_000_000L, uptimeMs = 90_000_000L,
+        )
         val success = assertIs<ToolResult.Success>(DeviceInfoTool(FakeDevice(full)).execute(args()))
 
         assertEquals(Verification.CONFIRMED, success.verification)
@@ -222,6 +225,10 @@ class BuiltinToolsTest {
         assertTrue(success.message.contains("Network: Wi-Fi"))
         assertTrue(success.message.contains("45.2 GB free of 128.0 GB"))
         assertEquals("82", success.data["battery_percent"])
+        assertTrue(success.message.contains("RAM: 2.5 GB free of 6.0 GB"), success.message)
+        assertTrue(success.message.contains("Battery health: Good"), success.message)
+        assertTrue(success.message.contains("been on for 1 day 1 hour"), success.message)
+        assertEquals("2500000000", success.data["ram_free_bytes"])
 
         val sparse = DeviceInfo(null, null, "Acme", "X1", "11", 30, "Offline", null, null)
         val partial = assertIs<ToolResult.Success>(DeviceInfoTool(FakeDevice(sparse)).execute(args()))

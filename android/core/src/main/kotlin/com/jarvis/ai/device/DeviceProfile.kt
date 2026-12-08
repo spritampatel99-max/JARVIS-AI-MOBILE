@@ -74,6 +74,12 @@ data class DeviceProfile(
     val speechRecognition: Reading<Boolean>,
     val onDeviceSpeechRecognition: Reading<Boolean>,
     val textToSpeech: Reading<Boolean>,
+
+    /** Battery health in Android's words ("Good", "Overheating", …), unavailable when the phone does not say. */
+    val batteryHealth: Reading<String> = Reading.unavailable("Battery health is not reported by this phone"),
+
+    /** How long the phone has been on, including deep sleep. */
+    val uptimeMs: Reading<Long> = Reading.unavailable("Uptime is not reported by this phone"),
 ) {
     val supportsArm64: Boolean get() = ARM64 in supportedAbis
 

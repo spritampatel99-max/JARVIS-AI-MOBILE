@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets get_device_info report whether the phone is online and on which transport. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Absolute volume control for the set_volume tool. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Normal (install-time) permission needed to hand an alarm to the system Clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 

@@ -1,5 +1,6 @@
 package com.jarvis.ai.ai.tools.builtin
 
+import com.jarvis.ai.ai.tools.AlarmTime
 import com.jarvis.ai.ai.tools.ParamSpec
 import com.jarvis.ai.ai.tools.ParamType
 import com.jarvis.ai.ai.tools.Tool
@@ -9,6 +10,10 @@ import com.jarvis.ai.ai.tools.ToolResult
 import com.jarvis.ai.ai.tools.ToolSpec
 import com.jarvis.ai.ai.tools.Verification
 import com.jarvis.ai.core.security.Risk
+import java.time.Clock
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.random.Random
 
@@ -108,5 +113,35 @@ class RandomPickTool(private val random: Random = Random.Default) : Tool {
                 ToolResult.Success("Your number between $low and $high is $pick.", Verification.CONFIRMED, mapOf("result" to pick.toString()), answer = true)
             }
         }
+    }
+}
+
+class DaysUntilTool(private val clock: Clock) : Tool {
+    override val spec = ToolSpec(
+        name = "days_until",
+        description = "Count the days from today until a date (YYYY-MM-DD), for example a birthday or a deadline.",
+        params = listOf(
+            ParamSpec("date", ParamType.STRING, "The date, YYYY-MM-DD", maxLength = 10),
+            ParamSpec("label", ParamType.STRING, "What the date is, in the person's words", required = false, maxLength = 60),
+        ),
+        risk = Risk.LOW,
+        timeoutMs = 3_000L,
+        resultFormat = "CONFIRMED: the day count between today and the given date on this phone's clock.",
+    )
+
+    override fun describe(args: ToolArgs): String = "Count the days until ${args.string("date")}"
+
+    override suspend fun execute(args: ToolArgs): ToolResult {
+        val target = AlarmTime.parseDate(args.string("date"))
+            ?: return ToolResult.Failure(ToolError.InvalidArguments("date must look like 2026-12-25"))
+        val label = args.stringOrNull("label")?.trim()?.takeIf { it.isNotEmpty() } ?: target.toString()
+        val days = ChronoUnit.DAYS.between(LocalDate.now(clock), target)
+        val whenText = target.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))
+        val message = when {
+            days > 0L -> "There are $days day${if (days == 1L) "" else "s"} until $label ($whenText)."
+            days == 0L -> "$label is today ($whenText)."
+            else -> "$label was ${-days} day${if (days == -1L) "" else "s"} ago ($whenText)."
+        }
+        return ToolResult.Success(message, Verification.CONFIRMED, mapOf("days" to days.toString()), answer = true)
     }
 }

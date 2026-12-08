@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.PowerManager
 import android.os.StatFs
 import android.speech.SpeechRecognizer
@@ -99,6 +100,18 @@ class AndroidDeviceAnalyzer(context: Context) : DeviceAnalyzer {
                 @Suppress("DEPRECATION")
                 pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0).isNotEmpty()
             },
+            batteryHealth = read("Battery health not reported") {
+                when (battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)) {
+                    BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+                    BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheating"
+                    BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
+                    BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
+                    BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
+                    BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
+                    else -> null
+                }
+            },
+            uptimeMs = read("Uptime not reported") { SystemClock.elapsedRealtime().takeIf { it > 0 } },
         )
     }
 

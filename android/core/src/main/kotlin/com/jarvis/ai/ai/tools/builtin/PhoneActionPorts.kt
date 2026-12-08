@@ -56,3 +56,27 @@ interface MediaKeys {
     /** [steps] only applies to the volume actions. */
     fun perform(action: MediaAction, steps: Int): MediaResult
 }
+
+enum class VolumeStream(val wire: String, val label: String) {
+    MEDIA("media", "Media"),
+    RING("ring", "Ringtone"),
+    NOTIFICATION("notification", "Notification"),
+    ALARM("alarm", "Alarm"),
+    ;
+
+    companion object {
+        fun fromWire(name: String): VolumeStream? = entries.firstOrNull { it.wire.equals(name, ignoreCase = true) }
+    }
+}
+
+sealed interface VolumeSetResult {
+    /** [percent] was applied; the levels are what Android reported before and after. */
+    data class Done(val before: Int, val after: Int, val max: Int) : VolumeSetResult
+
+    data class Failed(val reason: String) : VolumeSetResult
+}
+
+interface VolumePort {
+    /** Sets [stream] to [percent] (0–100) of its maximum volume. */
+    fun setPercent(stream: VolumeStream, percent: Int): VolumeSetResult
+}

@@ -6,7 +6,7 @@
 agp = "8.9.1"
 kotlin = "2.1.20"
 coroutines = "1.10.1"
-serializationJson = "1.8.0"
+serializationJson = "1.13.0"
 okhttp = "4.12.0"
 junitPlatform = "1.11.4"
 

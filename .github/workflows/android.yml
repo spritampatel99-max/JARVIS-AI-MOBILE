@@ -1,11 +1,14 @@
 name: Android build
 
 # Builds the Android app on GitHub's servers. It never uses a signing key: the APK is a debug build, signed with Android's public
-# debug key, for installing on your own phone. Start it from the Actions tab ("Run workflow") or by pushing a branch named ci/...
+# debug key, for installing on your own phone. Runs on pushes to main (and ci/... branches) and on pull requests that touch the
+# app; it can also be started by hand from the Actions tab ("Run workflow").
 on:
   push:
-    branches: [ "ci/**" ]
-    paths: [ "android/**", ".github/workflows/android.yml" ]
+    branches: [ "main", "ci/**" ]
+    paths: [ "android/**", ".github/workflows/android.yml", ".github/dependabot.yml" ]
+  pull_request:
+    paths: [ "android/**", ".github/workflows/android.yml", ".github/dependabot.yml" ]
   workflow_dispatch:
 
 permissions:
@@ -47,6 +50,13 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --console=plain :app:assembleDebug 2>&1 | tee ci-app.log
 
+      - name: LiteRT engine compile-check (opt-in source set, not in the APK)
+        id: litert
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain :app:compileDebugKotlin -PenableLiteRt=true 2>&1 | tee ci-litert.log
+
       - name: Lint (Android's own checks)
         id: lint
         if: steps.app.outcome == 'success'
@@ -77,12 +87,12 @@ jobs:
         if: always()
         run: |
           rep=$(mktemp -d)
-          for f in ci-core ci-app ci-lint ci-16kb; do
+          for f in ci-core ci-app ci-litert ci-lint ci-16kb; do
             [ -f "$f.log" ] || continue
             { echo "== $f (last 60 lines)"; tail -n 60 "$f.log"; echo; echo "== $f problems"; grep -nE "^e: |error:|FAILED|What went wrong|Could not (resolve|find)|Execution failed|AAPT|Manifest merger|Duplicate class" "$f.log" | head -400; } | head -c 300000 > "$rep/$f.txt"
           done
           [ -f app/build/reports/lint-report.txt ] && head -c 250000 app/build/reports/lint-report.txt > "$rep/lint-report.txt"
-          { echo "run=$GITHUB_RUN_ID sha=$GITHUB_SHA"; echo "core=${{ steps.core.outcome }} app=${{ steps.app.outcome }} lint=${{ steps.lint.outcome }} kb16=${{ steps.kb16.outcome }}"; } > "$rep/RESULT.txt"
+          { echo "run=$GITHUB_RUN_ID sha=$GITHUB_SHA"; echo "core=${{ steps.core.outcome }} app=${{ steps.app.outcome }} litert=${{ steps.litert.outcome }} lint=${{ steps.lint.outcome }} kb16=${{ steps.kb16.outcome }}"; } > "$rep/RESULT.txt"
           cd "$rep"
           git init -q
           git config user.name "ci"
@@ -92,6 +102,8 @@ jobs:
           git commit -qm "build log for $GITHUB_SHA"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs
 
-      - name: Fail the run if the app or the core tests failed
-        if: steps.app.outcome != 'success' || steps.core.outcome != 'success'
+      # The run is red when the core tests, the app build, lint or the LiteRT compile-check failed.
+      # (The 16 KB check stays advisory: the shipped native libraries are not 16 KB-aligned on every ABI yet.)
+      - name: Fail the run if core tests, the app build, lint or the LiteRT compile-check failed
+        if: steps.app.outcome != 'success' || steps.core.outcome != 'success' || steps.litert.outcome == 'failure' || steps.lint.outcome == 'failure'
         run: exit 1

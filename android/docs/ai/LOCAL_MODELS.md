@@ -74,20 +74,28 @@ the other modes behave like the cloud-only app did. "Online" is read from Androi
 - Local models have no JSON mode. The planner already parses defensively and retries once, but expect the small model to fail strict
   plans more often than a cloud model; if it does, the router moves on to the next route.
 
-## Turning the engine on (written, never compiled)
+## Turning the engine on (compiles against the pinned library; not yet run on a device)
 
-`app/src/litert/` holds `LiteRtLmEngine`, written from Google's Android guide for LiteRT-LM
-(`com.google.ai.edge.litertlm:litertlm-android`): `Engine(EngineConfig(modelPath, backend, cacheDir))`, `initialize()` (up to about 10 seconds, so off the
+`app/src/litert/` holds `LiteRtLmEngine` using `com.google.ai.edge.litertlm:litertlm-android` **0.8.0**, the version
+pinned in `gradle/libs.versions.toml`: `Engine(EngineConfig(modelPath, backend, cacheDir))`, `initialize()` (up to about 10 seconds, so off the
 main thread), `createConversation(ConversationConfig(...))`, a Flow from `sendMessageAsync`, and `close()`. It uses the CPU backend on purpose. `app/src/noLocal/`
-holds the empty stand-in that the normal build uses, so the engine code cannot break the normal build.
+holds the empty stand-in that the normal build uses, so the engine code cannot break the normal build. CI compile-checks
+this source set on every run (`-PenableLiteRt=true`), and it compiles today; it has not yet been run against a real model
+on a phone.
+
+Why 0.8.0: releases from 0.9.0 up are compiled with Kotlin 2.3+ metadata (0.18.0 carries 2.4), which this project's
+Kotlin 2.1.20 compiler cannot read — verified by building against each. To move to a newer LiteRT-LM:
+1. Raise `kotlin` in `gradle/libs.versions.toml` first (with the Compose compiler setup, KSP/serialization plugins and AGP
+   as that step requires; expect to fix things).
+2. Bump `litertlm` in the catalog and adapt `LiteRtLmEngine.kt` to that release's API. Between 0.8.0 and 0.9+ the shapes
+   changed: `Backend.CPU` (enum entry) became `Backend.CPU()`, `Message.of(text)` became `Message.user(...)` /
+   `Message.model(...)`, and `ConversationConfig` gained a system instruction and initial messages — so the turn-replaying
+   in `generate()` would no longer be needed.
+3. The stop-a-running-answer call is `cancelProcess()` in both shapes seen so far.
 
 To try it:
 1. In `gradle.properties` (or on the command line) set `enableLiteRt=true`.
-2. Raise `kotlin` in `gradle/libs.versions.toml`. The 0.18.0 artifact carries Kotlin 2.4 metadata (seen when it was inspected), which Kotlin 2.1.20 cannot read. Raising Kotlin
-   usually means raising the Compose compiler setup, KSP/serialization plugins and AGP together; do this as its own step and expect to fix things.
-3. Check the current `litertlm` version on Google Maven and set it in the catalog (0.18.0 is the version that was seen; it may have changed).
-4. Build. Expect small compile fixes in `LiteRtLmEngine.kt`: the exact `Backend.CPU()` constructor and the name of the call that stops a running answer (`cancelProcess()` there) are
-   **not** confirmed by Google's page.
-5. Install a model in the Models tab, set Prefs > AI mode to Local only, and ask something in airplane mode. Only if it answers is "works offline" true.
+2. Build the app (the CI LiteRT compile-check step shows the command).
+3. Install a model in the Models tab, set Prefs > AI mode to Local only, and ask something in airplane mode. Only if it answers is "works offline" true.
 
 Local models have no JSON mode, so the small model will fail strict plans more often than a cloud model; the router then moves on to the next allowed route.

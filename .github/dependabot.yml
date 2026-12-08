@@ -1,0 +1,14 @@
+# Weekly dependency update proposals for the Gradle build and for GitHub Actions itself.
+# They arrive as pull requests; nothing is merged automatically.
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

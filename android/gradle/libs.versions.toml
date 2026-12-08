@@ -19,7 +19,7 @@ coreKtx = "1.15.0"
 porcupine = "4.0.2"
 vosk = "0.3.75"
 jna = "5.17.0"
-litertlm = "0.18.0"
+litertlm = "0.8.0"
 zstdJni = "1.5.7-12"
 xz = "1.11"
 

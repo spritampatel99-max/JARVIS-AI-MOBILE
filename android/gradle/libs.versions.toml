@@ -20,7 +20,7 @@ vosk = "0.3.75"
 jna = "5.17.0"
 litertlm = "0.8.0"
 zstdJni = "1.5.7-12"
-xz = "1.11"
+xz = "1.12"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

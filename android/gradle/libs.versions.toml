@@ -1,13 +1,13 @@
-[versions]
+﻿[versions]
 # NOTE: these versions are a conservative, mutually compatible set. They were NOT
 # resolved against Maven from the environment this project was written in (network
 # access to Maven/Google was blocked), so if Gradle sync reports one as missing,
 # bump it here - nothing else in the build hard-codes versions.
 agp = "8.9.1"
 kotlin = "2.1.20"
-coroutines = "1.10.1"
-serializationJson = "1.8.0"
-okhttp = "4.12.0"
+coroutines = "1.11.0"
+serializationJson = "1.13.0"
+okhttp = "5.5.1"
 junitPlatform = "1.11.4"
 
 composeBom = "2025.03.01"
@@ -18,9 +18,9 @@ datastore = "1.1.3"
 coreKtx = "1.15.0"
 vosk = "0.3.75"
 jna = "5.17.0"
-litertlm = "0.8.0"
+litertlm = "0.20.1"
 zstdJni = "1.5.7-12"
-xz = "1.11"
+xz = "1.12"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -55,3 +55,4 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+

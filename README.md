@@ -6,6 +6,12 @@ J.A.R.V.I.S. is being developed as a standalone Android application, with a focu
 
 **Status:** Early Development — Not Ready for Release
 
+| JARVIS build | Platform | Stack | Pick this one for |
+|---|---|---|---|
+| [keshav-AI](https://github.com/spritampatel99-max/keshav-AI) | Windows desktop | Python · SQLite · HUD | Wake-word/clap activation, offline Wikipedia, Iron-Man HUD |
+| [jarvis-ai](https://github.com/spritampatel99-max/jarvis-ai) | Windows desktop | Python · Ollama + cloud fallback | Planner/executor agents, desktop automation |
+| **JARVIS-AI-MOBILE (this repo)** | Android 11+ | Kotlin · Jetpack Compose | On-phone assistant, routines, screen tools |
+
 ## ✨ Features
 
 - **AI Assistant:** Interact with AI and execute supported tasks.

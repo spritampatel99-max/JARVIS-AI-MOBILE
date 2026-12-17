@@ -8,7 +8,7 @@ kotlin = "2.5.0"
 coroutines = "1.11.0"
 serializationJson = "1.13.0"
 okhttp = "5.5.1"
-junitPlatform = "1.11.4"
+junitPlatform = "6.1.3"
 
 composeBom = "2025.03.01"
 activityCompose = "1.10.1"

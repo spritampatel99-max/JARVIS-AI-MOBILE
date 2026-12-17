@@ -2,13 +2,14 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // AGP 9+: Kotlin support is built in, the org.jetbrains.kotlin.android plugin must not be applied.
     alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "com.jarvis.ai"
-    compileSdk = 35
+    compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.jarvis.ai"
@@ -46,9 +47,7 @@ android {
     }
 
     lint {
-        // Writes every lint finding (not only errors) as plain text so the CI log can show them.
-        textReport = true
-        textOutput = layout.buildDirectory.file("reports/lint-report.txt").get().asFile
+        // AGP 9 always generates lint reports; the old textReport/textOutput DSL is removed.
         abortOnError = true
     }
 
@@ -69,7 +68,9 @@ kotlin {
 // here. With `-PenableLiteRt=true` (or enableLiteRt=true in gradle.properties) the real engine in src/litert replaces the empty one in
 // src/noLocal. See docs/ai/LOCAL_MODELS.md for the steps.
 val enableLiteRt = providers.gradleProperty("enableLiteRt").orNull == "true"
-android.sourceSets.getByName("main").java.srcDir(if (enableLiteRt) "src/litert/java" else "src/noLocal/java")
+val localEngineSrcDir = if (enableLiteRt) "src/litert/java" else "src/noLocal/java"
+android.sourceSets.getByName("main").java.directories.add(localEngineSrcDir)
+android.sourceSets.getByName("main").kotlin.directories.add(localEngineSrcDir)
 
 dependencies {
     implementation(project(":core"))

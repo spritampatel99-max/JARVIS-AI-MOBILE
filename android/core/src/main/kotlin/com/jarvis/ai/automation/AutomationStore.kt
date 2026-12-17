@@ -204,15 +204,17 @@ class AutomationStore(private val storage: TextStorage, private val time: TimeSo
      * a run that was cut off by the process dying. It is recorded as interrupted and NOT run again: it may already have added the task or shown
      * the notification, and doing it twice is worse than waiting for the next scheduled time.
      */
-    private fun recoverInterrupted() = synchronized(lock) {
-        if (flow.value.none { it.runningSinceMs != null }) return
-        commit(flow.value.map {
-            val since = it.runningSinceMs ?: return@map it
-            it.copy(
-                runningSinceMs = null,
-                history = (it.history + RunRecord(since, false, INTERRUPTED_NOTE, interrupted = true)).takeLast(MAX_HISTORY),
-            )
-        })
+    private fun recoverInterrupted() {
+        synchronized(lock) {
+            if (flow.value.none { it.runningSinceMs != null }) return
+            commit(flow.value.map {
+                val since = it.runningSinceMs ?: return@map it
+                it.copy(
+                    runningSinceMs = null,
+                    history = (it.history + RunRecord(since, false, INTERRUPTED_NOTE, interrupted = true)).takeLast(MAX_HISTORY),
+                )
+            })
+        }
     }
 
     /** Writes what is in memory again. Called at each wake-up while [saveFailed] is true, so a full disk that clears up saves the data by itself. */

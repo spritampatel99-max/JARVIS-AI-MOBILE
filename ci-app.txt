@@ -1,0 +1,63 @@
+== ci-app (last 60 lines)
+> Task :app:compressDebugAssets FROM-CACHE
+> Task :app:generateDebugGlobalSynthetics FROM-CACHE
+> Task :app:desugarDebugFileDependencies FROM-CACHE
+> Task :app:checkDebugDuplicateClasses
+> Task :app:checkDebugAarMetadata
+> Task :app:mergeLibDexDebug FROM-CACHE
+> Task :app:mapDebugSourceSetPaths
+> Task :app:compileDebugNavigationResources FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:mergeDebugJniLibFolders
+> Task :app:mergeDebugNativeLibs
+> Task :app:mergeDebugResources
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libjnidispatch.so, libvosk.so, libzstd-jni-1.5.7-12.so. Run with --info option to learn more.
+
+> Task :app:processDebugResources
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:mergeExtDexDebug
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/device/AccessChecks.kt:191:28 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/device/AndroidAppLauncher.kt:57:53 Unnecessary safe call on a receiver of non-null type 'CharSequence'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/link/JarvisLinkService.kt:108:9 Unused return value of 'runCatching'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/link/JarvisLinkService.kt:212:31 Unused return value of 'runCatching'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/link/JarvisLinkService.kt:233:9 Unused return value of 'runCatching'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/link/JarvisLinkService.kt:291:9 Unused return value of 'runCatching'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/link/JarvisLinkService.kt:295:9 Unused return value of 'runCatching'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/screen/UsageFrontPackage.kt:20:28 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/voice/ElevenAudio.kt:50:39 Unnecessary safe call on a receiver of non-null type 'ResponseBody'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/voice/HandsFreeService.kt:271:28 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ChatItem'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/android/voice/WakeDetectors.kt:147:42 Elvis operator (?:) always returns the left operand of non-nullable type 'ResponseBody'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/AgentViewModel.kt:506:52 Unnecessary non-null assertion (!!) on a non-null receiver of type 'MemoryEntry'.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/AgentsScreen.kt:92:21 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/ModelsScreen.kt:265:36 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/PrefsScreen.kt:105:17 'fun Slider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., valueRange: ClosedFloatingPointRange<Float> = ..., steps: Int = ..., onValueChangeFinished: (() -> Unit)? = ..., colors: SliderColors = ..., interactionSource: MutableInteractionSource = ...): Unit' is deprecated. Use the Slider overload that accepts SliderState, onValueChange, and onValueChangeFinished instead.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/PrefsScreen.kt:161:17 'fun Slider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., valueRange: ClosedFloatingPointRange<Float> = ..., steps: Int = ..., onValueChangeFinished: (() -> Unit)? = ..., colors: SliderColors = ..., interactionSource: MutableInteractionSource = ...): Unit' is deprecated. Use the Slider overload that accepts SliderState, onValueChange, and onValueChangeFinished instead.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/Screens.kt:368:36 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/main/java/com/jarvis/ai/ui/SetupVoiceStep.kt:72:36 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:compressDebugJavaRes FROM-CACHE
+> Task :app:mergeDebugJavaResource
+> Task :app:dexBuilderDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/app-1797966956956.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 11s
+38 actionable tasks: 23 executed, 13 from cache, 2 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.6.0/userguide/configuration_cache_enabling.html
+
+== ci-app problems

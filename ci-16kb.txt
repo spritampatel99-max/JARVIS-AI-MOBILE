@@ -1,0 +1,9 @@
+== ci-16kb (last 60 lines)
+OK  lib/arm64-v8a/libandroidx.graphics.path.so
+OK  lib/arm64-v8a/libdatastore_shared_counter.so
+OK  lib/arm64-v8a/libjnidispatch.so
+OK  lib/arm64-v8a/libvosk.so
+OK  lib/arm64-v8a/libzstd-jni-1.5.7-12.so
+5 libraries checked, 0 problem(s).
+
+== ci-16kb problems

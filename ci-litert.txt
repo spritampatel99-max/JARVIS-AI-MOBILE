@@ -1,0 +1,29 @@
+== ci-litert (last 60 lines)
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :core:compileKotlin UP-TO-DATE
+> Task :core:compileJava NO-SOURCE
+> Task :core:processResources NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/litert/java/com/jarvis/ai/android/local/LiteRtLmEngine.kt:81:34 'fun sendMessageAsync(message: Message, extraContext: Map<String, Any> = ..., repetitionPenaltyConfig: RepetitionPenaltyConfig? = ..., noRepeatNgramConfig: NoRepeatNgramConfig? = ..., suppressTokensConfig: SuppressTokensConfig? = ..., maxOutputToken: Int? = ..., thinkingConfig: ThinkingConfig? = ..., responseFormat: ResponseFormat? = ..., toolChoice: ToolChoice? = ...): Flow<Message>' is deprecated. Use sendMessageStream instead.
+w: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/app/src/litert/java/com/jarvis/ai/android/local/LiteRtLmEngine.kt:81:34 'fun sendMessageAsync(message: Message, extraContext: Map<String, Any> = ..., repetitionPenaltyConfig: RepetitionPenaltyConfig? = ..., noRepeatNgramConfig: NoRepeatNgramConfig? = ..., suppressTokensConfig: SuppressTokensConfig? = ..., maxOutputToken: Int? = ..., thinkingConfig: ThinkingConfig? = ..., responseFormat: ResponseFormat? = ..., toolChoice: ToolChoice? = ...): Flow<Message>' is deprecated. Use sendMessageStream instead.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/litert-1798355223195.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/JARVIS-AI-MOBILE/JARVIS-AI-MOBILE/android/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 22s
+8 actionable tasks: 1 executed, 7 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html
+
+== ci-litert problems
